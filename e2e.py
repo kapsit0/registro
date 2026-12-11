@@ -495,6 +495,17 @@ with sync_playwright() as p:
     pg.click("#novedades button.primario"); pg.reload()
     expect(pg.locator("#novedades")).to_be_hidden()
     print("v36: novedades ok")
+    # v37: racha de 3 días → se celebra una vez (después del aviso de lo anotado)
+    pg.evaluate("""() => new Promise(ok => { const r = indexedDB.open('registro'); r.onsuccess = () => {
+      const t = r.result.transaction('items', 'readwrite');
+      for (const k of [1, 2]) t.objectStore('items').put({ id: 'racha-' + k, tipo: 'comida', estado: 'ok', nombre: 'Prueba racha', kcal: 100, p: 1, c: 1, g: 1, t: new Date(Date.now() - k * 864e5).toISOString() });
+      t.oncomplete = ok; }; })""")
+    pg.evaluate("localStorage.removeItem('racha-aviso')"); pg.reload()
+    expect(pg.locator("#aviso")).to_contain_text("3 días seguidos anotando", timeout=8000)
+    pg.evaluate("""() => new Promise(ok => { const r = indexedDB.open('registro'); r.onsuccess = () => {
+      const t = r.result.transaction('items', 'readwrite'); for (const k of [1, 2]) t.objectStore('items').delete('racha-' + k); t.oncomplete = ok; }; })""")
+    pg.reload(); pg.wait_for_timeout(4600); expect(pg.locator("#aviso")).not_to_contain_text("seguidos")  # una vez por día
+    print("v37: racha ok")
     pg.locator("#c-lista li[data-id]", has_text="ogurt").click()
     pg.fill("#editar [name=t]", (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%dT08:00"))
     pg.click("#editar button[value=guardar]")

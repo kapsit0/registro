@@ -379,6 +379,9 @@ export function racha(items, hoy = new Date()) {
   return n;
 }
 
+// Rachas que se celebran (días seguidos anotando).
+export const HITOS_RACHA = [3, 7, 14, 30, 60, 100, 365];
+
 // Los n días hasta hoy (el último = hoy): kcal y macros de cada uno.
 export function porDia(items, hoy = new Date(), n = 7) {
   const dias = Array.from({ length: n }, (_, k) => ({ dia: masDias(hoy, k - n + 1), kcal: 0, p: 0, c: 0, g: 0, n: 0, ej: 0 }));

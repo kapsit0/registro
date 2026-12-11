@@ -1,6 +1,6 @@
 import * as L from './logica.js';
 
-const VERSION = '36';
+const VERSION = '37';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -98,6 +98,17 @@ function render() {
     document.querySelector(`li[data-id="${CSS.escape(nuevo)}"]`)?.classList.add('nuevo');
     nuevo = null;
   }
+  celebrarRacha();
+}
+
+// Con la primera comida del día: si la racha llegó a 3, 7, 14, 30… días, celebrarlo (una vez por día).
+function celebrarRacha() {
+  const hoy = L.diaClave(new Date());
+  try { if (localStorage.getItem('racha-aviso') === hoy) return; } catch { return; }
+  if (!items.some((i) => i.tipo === 'comida' && i.estado === 'ok' && L.diaClave(new Date(i.t)) === hoy)) return;
+  try { localStorage.setItem('racha-aviso', hoy); } catch {}
+  const r = L.racha(items);
+  if (L.HITOS_RACHA.includes(r)) setTimeout(() => aviso(`${r} días seguidos anotando`, 5000), 4200); // después del aviso de lo anotado
 }
 
 function diaVisto() {
@@ -1049,7 +1060,7 @@ function abrirEditar(id) {
   const tVisto = it.tipo === 'comida' && L.tiempoDe(it);
   const esFav = () => (cfg.favoritos || []).includes(L.normal(it.nombre));
   f.innerHTML = it.tipo === 'comida'
-    ? `<div class="con-estrella"><label>Comida<input name="nombre" value="${esc(it.nombre || it.texto || '')}"></label>
+    ? `<div class="con-estrella">${it.mini ? `<img class="foto-ed" src="${esc(it.mini)}" alt="" onerror="this.remove()">` : ''}<label>Comida<input name="nombre" value="${esc(it.nombre || it.texto || '')}"></label>
          ${listo ? `<button type="button" class="estrella" data-fav aria-pressed="${esFav()}" aria-label="Favorito">${esFav() ? '★' : '☆'}</button>` : ''}</div>
        ${listo ? `<div class="porcion"><span>Porción</span><div class="mini">${[0.25, 1 / 3, 0.5, 0.75, 1, 1.5, 2]
          .map((x) => `<button type="button" data-porc="${x}">${L.fraccion(x)}</button>`).join('')}</div></div>
