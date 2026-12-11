@@ -1,6 +1,6 @@
 import * as L from './logica.js';
 
-const VERSION = '47';
+const VERSION = '48';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -346,19 +346,25 @@ function renderProgreso() {
   poner($('#p-grafico'), lista.length > 1 ? graficoPeso(lista, pesoMeta) : '');
   $('#p-grafico').toggleAttribute('hidden', lista.length < 2); // SVG no tiene .hidden
   const r = L.racha(items);
+  // del período elegido (7 o 30 días), junto a su selector
   poner($('#p-stats'), [
-    ['Racha', `<b>${r}</b> ${r === 1 ? 'día' : 'días'}`],
     ['Promedio', con.length ? `<b>${L.miles(prom('kcal'))}</b> kcal` : '—'],
-    ['A este ritmo', ritmo == null ? '—' : `<b>${ritmo > 0 ? '+' : ritmo < 0 ? '−' : ''}${L.kg1(Math.abs(ritmo))}</b>&nbsp;kg/sem`],
+    ['Racha', `<b>${r}</b> ${r === 1 ? 'día' : 'días'}`],
+    ['En la meta', m && con.length ? `<b>${L.diasEnMeta(dias, m.kcal)}</b> de ${con.length}` : '—'],
   ].map(([t, v]) => `<div><span>${t}</span>${v}</div>`).join(''));
-  // como el «si todos los días fueran como estos» de MyFitnessPal
-  $('#p-proyeccion').textContent = ritmo != null && ult ? `Si sigues así: ~${L.kg1(ult.kg + ritmo * 5)} kg en 5 semanas` +
-    (hacia?.semanas ? ` · meta en ~${hacia.semanas} ${hacia.semanas === 1 ? 'semana' : 'semanas'}` : '') : '';
-  $('#p-gasto').hidden = !gr;
-  if (gr) $('#p-gasto').textContent = `Gasto real estimado: ${L.miles(gr.kcal)} kcal/día` + (m?.tdee ? ` · la fórmula dice ${L.miles(m.tdee)}` : '');
+  // hacia dónde va el peso: ritmo y proyección (el «si todos los días fueran como estos» de MyFitnessPal), meta y gasto real
+  const filaP = (k, v) => `<div><span>${k}</span><b>${v}</b></div>`;
+  const sem = (n) => `${n} ${n === 1 ? 'semana' : 'semanas'}`;
+  poner($('#p-peso-tabla'), [
+    ritmo != null ? filaP('A este ritmo', `${ritmo > 0 ? '+' : ritmo < 0 ? '−' : ''}${L.kg1(Math.abs(ritmo))} kg/sem`) : '',
+    ritmo != null && ult ? filaP('En 5 semanas', `~${L.kg1(ult.kg + ritmo * 5)} kg`) : '',
+    hacia ? filaP(`Meta ${L.kg1(pesoMeta)} kg`, !hacia.falta ? 'alcanzada' : hacia.semanas ? `en ~${sem(hacia.semanas)}` : '—') : '',
+    gr ? filaP('Gasto real', `${L.miles(gr.kcal)} kcal/día` + (m?.tdee ? ` <small>fórmula ${L.miles(m.tdee)}</small>` : '')) : '',
+  ].join(''));
   const sinPesar = ult ? Math.floor((Date.now() - new Date(ult.t)) / 864e5) : 0;
   $('#p-kg').placeholder = sinPesar >= 7 ? `Peso de hoy · último hace ${sinPesar} días` : 'Peso de hoy (kg)';
   poner($('#p-semana'), graficoSemana(dias, m?.kcal || 0));
+  $('#p-semana').toggleAttribute('hidden', !con.length); // sin comidas en el período: solo el aviso, no ejes vacíos
   if (!resumiendo) { // el de hoy queda guardado: reabrir no vuelve a preguntar
     let res = null;
     try { res = JSON.parse(localStorage.getItem('resumen') || 'null'); } catch {}
@@ -374,7 +380,6 @@ function renderProgreso() {
   const macro = (k) => `${prom(k)} g/día` + (rep ? ` <small>${rep[k]} %${repMeta ? ' · meta ' + repMeta[k] + ' %' : ''}</small>` : '');
   poner($('#p-tabla'), con.length ? [
     fila('Días anotados', `${con.length} de ${rango}`),
-    m ? fila('En la meta', `${L.diasEnMeta(dias, m.kcal)} de ${con.length} días`) : '',
     fila('Proteína', macro('p')),
     fila('Carbos', macro('c')),
     fila('Grasa', macro('g')),

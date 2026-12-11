@@ -362,7 +362,7 @@ with sync_playwright() as p:
     assert pg.locator("#p-semana .columna").count() >= 1
     expect(pg.locator("#p-semana .meta")).to_have_count(1)
     expect(pg.locator("#p-tabla")).to_contain_text(re.compile(r"Proteína\s*\d+ g/día \d+ % · meta \d+ %"))  # v38
-    expect(pg.locator("#p-tabla")).to_contain_text(re.compile(r"En la meta\s*\d de \d días"))
+    expect(pg.locator("#p-stats")).to_contain_text(re.compile(r"En la meta\s*\d de \d"))
     caja = pg.locator("#p-semana").bounding_box()  # click con posición: primero lo trae a la vista (en WebKit iPhone queda abajo)
     pg.locator("#p-semana").click(position={"x": caja["width"] - 12, "y": caja["height"] / 2})
     expect(pg.locator("#p-dia")).to_contain_text(re.compile(r"^Hoy · [\d.]+ kcal"))
@@ -517,10 +517,10 @@ with sync_playwright() as p:
     pg.evaluate(base_idb.replace("(f) =>", "() =>").replace("f(t.objectStore('items'))",
       "for (let k = 1; k <= 12; k++) t.objectStore('items').put({ id: 'gr-' + k, tipo: 'comida', estado: 'ok', nombre: 'Prueba gasto', kcal: 1900, p: 100, c: 200, g: 60, t: new Date(Date.now() - k * 864e5).toISOString() })"))
     pg.reload(); pg.click("[data-tab=progreso]")
-    expect(pg.locator("#p-gasto")).to_contain_text(re.compile(r"Gasto real estimado: [\d.]+ kcal/día · la fórmula dice 2.\d{3}"))
-    print("gasto real:", pg.text_content("#p-gasto"))
+    expect(pg.locator("#p-peso-tabla")).to_contain_text(re.compile(r"Gasto real\s*[\d.]+ kcal/día fórmula 2.\d{3}"))
+    print("gasto real:", pg.text_content("#p-peso-tabla"))
     pg.evaluate(base_idb.replace("(f) =>", "() =>").replace("f(t.objectStore('items'))", "for (let k = 1; k <= 12; k++) t.objectStore('items').delete('gr-' + k)"))
-    pg.reload(); expect(pg.locator("#p-gasto")).to_be_hidden()
+    pg.reload(); expect(pg.locator("#p-peso-tabla")).not_to_contain_text("Gasto real")
     pg.click("[data-tab=comida]")
     print("v35: gasto real ok")
     # v36: novedades una vez para quien viene de antes (con datos); quien recién empieza no las ve (este perfil partió vacío)
