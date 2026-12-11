@@ -1,6 +1,6 @@
 import * as L from './logica.js';
 
-const VERSION = '24';
+const VERSION = '25';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -56,6 +56,10 @@ async function borrar(it) {
 let tab = localStorage.getItem('tab') || 'comida';
 let diaOff = 0;
 let semOff = 0;
+let tiempoElegido = null; // Desayuno… elegido arriba; null = el de la hora
+const tiempoVisto = () => tiempoElegido || L.momento(new Date());
+// se guarda solo si difiere del de su hora: así, al cambiarle la hora a mano, cambia de grupo solo
+const tiempoNuevo = (t) => (tiempoElegido && tiempoElegido !== L.momento(new Date(t)) ? tiempoElegido : undefined);
 
 // accion = ['Deshacer', fn]: el aviso muestra un botón mientras se ve
 function aviso(txt, ms = 2200, accion) {
@@ -95,7 +99,8 @@ function diaVisto() {
 function renderComida() {
   const d = diaVisto();
   const k = L.diaClave(d);
-  const del = items.filter((i) => i.tipo === 'comida' && L.diaClave(new Date(i.t)) === k).sort((a, b) => (a.t < b.t ? -1 : 1));
+  const orden = (i) => L.TIEMPOS.indexOf(L.tiempoDe(i));
+  const del = items.filter((i) => i.tipo === 'comida' && L.diaClave(new Date(i.t)) === k).sort((a, b) => orden(a) - orden(b) || (a.t < b.t ? -1 : 1));
   const ok = del.filter((i) => i.estado === 'ok');
   const pend = del.length - ok.length;
   $('#c-dia').textContent = L.etiquetaDia(d, new Date());
@@ -130,15 +135,16 @@ function renderComida() {
     resto,
     pend ? `${pend} sin estimar` : '',
   ].filter(Boolean).join(' · ');
+  poner($('#c-tiempos'), L.TIEMPOS.map((x) => `<button type="button" data-tiempo="${x}" aria-pressed="${x === tiempoVisto()}">${x}</button>`).join(''));
   pintarRecientes();
   let grupo = '';
   poner($('#c-lista'), del.length
     ? del.map((i) => {
-        const m = L.momento(new Date(i.t));
+        const m = L.tiempoDe(i);
         let cab = '';
         if (m !== grupo) { // cabecera con subtotal, como en las apps de calorías
           grupo = m;
-          const del_m = ok.filter((x) => L.momento(new Date(x.t)) === m);
+          const del_m = ok.filter((x) => L.tiempoDe(x) === m);
           cab = `<li class="grupo"><span>${m}</span><span>${L.miles(L.sumar(del_m, 'kcal'))}</span></li>`;
         }
         const porc = i.porcion && i.porcion !== 1 ? ` · ${L.fraccion(i.porcion)} porción` : '';
@@ -162,9 +168,22 @@ function poner(el, html) {
 }
 
 // al escribir, las sugerencias pasan a ser lo ya anotado que coincide: repetirlo no gasta IA y anda sin internet
+let copiable = null; // esa comida completa de un día anterior (chip «Desayuno de ayer»)
 function pintarRecientes() {
   const el = $('#c-recientes');
-  if (poner(el, L.recientes(items, new Date(), 8, 'comida', $('#c-texto').value)
+  const buscar = $('#c-texto').value;
+  const tv = tiempoVisto();
+  const dia = diaVisto();
+  const k = L.diaClave(dia);
+  const yaHay = items.some((i) => i.tipo === 'comida' && L.diaClave(new Date(i.t)) === k && L.tiempoDe(i) === tv);
+  copiable = buscar.trim() || yaHay ? null : L.comidaAnterior(items, dia, tv);
+  let chip = '';
+  if (copiable) {
+    const d = new Date(copiable[0].t);
+    const cuando = L.etiquetaDia(d, new Date()) === 'Ayer' ? 'de ayer' : 'del ' + L.diaCorto(d);
+    chip = `<button type="button" data-copiar="1"><span>${tv} ${cuando}</span><small>${L.miles(L.sumar(copiable, 'kcal'))}</small></button>`;
+  }
+  if (poner(el, chip + L.recientes(items, new Date(), 8, 'comida', buscar, tv)
     .map((i) => `<button type="button" data-rep="${i.id}"><span>${esc(i.nombre)}</span><small>${L.miles(i.kcal)}</small></button>`).join(''))) el.scrollLeft = 0;
 }
 $('#c-texto').addEventListener('input', pintarRecientes);
@@ -236,7 +255,21 @@ async function achicar(archivo) {
   }
 }
 
+// Código leído con el escáner que quedó esperando internet: solo Open Food Facts, sin IA ni clave.
+const soloCodigo = (it) => it.codigo && !it.foto && !it.correccion;
+async function buscarProducto(codigo) {
+  const r = await fetch(L.urlOFF(codigo), { signal: AbortSignal.timeout(8000) });
+  if (!r.ok && r.status !== 404) throw new Error('Open Food Facts ' + r.status); // 404 = no lo tiene
+  return L.deCodigo(codigo, await r.json().catch(() => ({})));
+}
+
 async function estimar(it) {
+  if (soloCodigo(it)) {
+    let est;
+    try { est = await buscarProducto(it.codigo); } catch { throw { nota: 'sin conexión' }; }
+    if (!est) throw { nota: 'no está en Open Food Facts', final: true }; // Corregir con texto lo estima la IA
+    return est;
+  }
   const imagen = typeof it.foto === 'string' ? it.foto : it.foto ? await aDataURL(it.foto) : null; // Blob = versiones antiguas
   const anterior = it.kcal != null ? L.describir(it) : '';
   let r;
@@ -290,7 +323,7 @@ async function procesarCola() {
       if (!it) break;
       vistos.add(it);
       if (!it.foto && !it.texto && !it.correccion) { Object.assign(it, { estado: 'error', nota: 'sin foto ni texto' }); await guardar(it); continue; }
-      if (!cfg.clave) { it.nota = 'falta la clave (ajustes)'; continue; }
+      if (!cfg.clave && !soloCodigo(it)) { it.nota = 'falta la clave (ajustes)'; continue; }
       if (!navigator.onLine) { it.nota = 'sin conexión'; continue; }
       it.nota = 'estimando';
       render();
@@ -329,6 +362,8 @@ document.addEventListener('click', (e) => {
   else if (b.dataset.cat) anotarGasto(b.dataset.cat);
   else if (b.dataset.rep) repetir(b.dataset.rep);
   else if (b.dataset.repg) repetirGasto(b.dataset.repg);
+  else if (b.dataset.tiempo) { tiempoElegido = b.dataset.tiempo; render(); }
+  else if (b.dataset.copiar) copiarComida(copiable);
   else if (b.dataset.ir) { diaOff = Number(b.dataset.ir); render(); }
   else if (b.dataset.hoy) { if (b.dataset.hoy === 'c') diaOff = 0; else semOff = 0; render(); }
   else if (b.dataset.id) abrirEditar(b.dataset.id);
@@ -364,24 +399,46 @@ $('#c-form').addEventListener('submit', async (e) => {
   const igual = L.yaAnotado(items, texto);
   if (igual) return repetir(igual.id); // ya se anotó tal cual: mismas cifras, al tiro y sin internet
   $('#c-texto').value = '';
-  await guardar({ id: crypto.randomUUID(), tipo: 'comida', t: nuevaHora(), texto, estado: 'pendiente', nota: 'estimando' });
+  const t = nuevaHora();
+  await guardar({ id: crypto.randomUUID(), tipo: 'comida', t, tiempo: tiempoNuevo(t), texto, estado: 'pendiente', nota: 'estimando' });
   render();
   procesarCola();
 });
 
-// Repetir una comida reciente: copia sus alimentos y porción, sin IA (funciona sin internet).
+// Copia de una comida ya estimada: sus alimentos y porción, sin IA (funciona sin internet).
+function copiaDe(o, t, tiempo) {
+  const it = { id: crypto.randomUUID(), tipo: 'comida', t, tiempo, estado: 'ok', nota: '', nombre: o.nombre,
+    alimentos: structuredClone(L.alimentosDe(o)), porcion: o.porcion || 1 };
+  if (o.codigo) it.codigo = o.codigo; // para que un nuevo escaneo lo encuentre
+  return Object.assign(it, L.totales(it));
+}
+
 async function repetir(id) {
   const o = items.find((i) => i.id === id);
   if (!o) return;
-  const it = { id: crypto.randomUUID(), tipo: 'comida', t: nuevaHora(), estado: 'ok', nota: '', nombre: o.nombre,
-    alimentos: structuredClone(L.alimentosDe(o)), porcion: o.porcion || 1 };
-  Object.assign(it, L.totales(it));
+  const t = nuevaHora();
+  const it = copiaDe(o, t, tiempoNuevo(t));
   $('#c-texto').value = ''; // si venía de buscar
   document.activeElement.blur();
   await guardar(it);
   render();
   const otroDia = diaOff ? ' · ' + L.etiquetaDia(new Date(it.t), new Date()).toLowerCase() : ''; // que no se anote en otro día sin notarlo
   aviso(`${it.nombre} · ${L.miles(it.kcal)} kcal${otroDia}`, 4000, ['Deshacer', async () => { await borrar(it); render(); }]);
+}
+
+// Toda una comida de otro día (chip «Desayuno de ayer»): cada cosa a su misma hora, en el día que se mira.
+async function copiarComida(lista) {
+  if (!lista) return;
+  const dia = diaVisto();
+  const nuevos = lista.map((o) => {
+    const t = new Date(o.t);
+    t.setFullYear(dia.getFullYear(), dia.getMonth(), dia.getDate());
+    return copiaDe(o, new Date(Math.min(t, Date.now())).toISOString(), L.tiempoDe(o)); // no en el futuro
+  });
+  for (const it of nuevos) await guardar(it);
+  render();
+  aviso(`${L.tiempoDe(lista[0])} · ${L.miles(L.sumar(nuevos, 'kcal'))} kcal`, 4000,
+    ['Deshacer', async () => { for (const it of nuevos) await borrar(it); render(); }]);
 }
 
 async function repetirGasto(id) {
@@ -425,7 +482,7 @@ async function horaDeFoto(archivo) {
 
 async function unaFoto(archivo, t) {
   // la fila aparece al tiro; 'preparando' no lo toma la cola hasta tener la foto
-  const it = { id: crypto.randomUUID(), tipo: 'comida', t, estado: 'preparando', nota: 'preparando foto' };
+  const it = { id: crypto.randomUUID(), tipo: 'comida', t, tiempo: tiempoNuevo(t), estado: 'preparando', nota: 'preparando foto' };
   await guardar(it);
   render();
   try {
@@ -443,6 +500,86 @@ async function unaFoto(archivo, t) {
 }
 $('#c-foto').addEventListener('change', fotoElegida);
 $('#c-foto-galeria').addEventListener('change', fotoElegida);
+
+// ---------- código de barras: se lee en el teléfono (zxing) y va directo a Open Food Facts, sin IA ----------
+let lector; // ~1 MB: se carga al primer escaneo y queda en la caché (sirve sin internet)
+const cargarLector = () => (lector ||= import('./vendor/zxing/reader/index.js').then((m) => {
+  m.prepareZXingModule({ overrides: { locateFile: (f) => new URL('vendor/zxing/' + f, location.href).href } }); // no desde jsDelivr
+  return m;
+}).catch((e) => { lector = null; throw e; }));
+
+async function abrirEscaner() {
+  const dlg = $('#escaner');
+  const video = dlg.querySelector('video');
+  const estado = (txt) => { $('#esc-estado').textContent = txt; };
+  const turno = (abrirEscaner.turno = (abrirEscaner.turno || 0) + 1); // cerrar y abrir rápido no deja dos cámaras
+  estado('Apunta al código de barras');
+  $('#esc-sin').hidden = true;
+  dlg.showModal();
+  let m, stream;
+  try {
+    [m, stream] = await Promise.all([cargarLector(), navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })]);
+  } catch (e) {
+    estado(e.name === 'NotAllowedError' ? 'Sin permiso para la cámara' : 'No se pudo abrir la cámara: ' + motivo(e));
+    return;
+  }
+  const parar = () => { stream.getTracks().forEach((t) => t.stop()); video.srcObject = null; };
+  if (!dlg.open || turno !== abrirEscaner.turno) return parar();
+  let vivo = true;
+  dlg.addEventListener('close', () => { vivo = false; parar(); }, { once: true });
+  video.srcObject = stream;
+  await video.play().catch(() => {});
+  const c = document.createElement('canvas');
+  const g = c.getContext('2d', { willReadFrequently: true });
+  while (vivo) {
+    const w = video.videoWidth;
+    const h = video.videoHeight;
+    if (w) { // franja del medio (la línea roja): más rápido que el cuadro entero
+      const k = Math.min(1, 960 / w);
+      c.width = Math.round(w * k);
+      c.height = Math.round((h / 3) * k);
+      g.drawImage(video, 0, h / 3, w, h / 3, 0, 0, c.width, c.height);
+      let r;
+      try {
+        [r] = await m.readBarcodes(g.getImageData(0, 0, c.width, c.height), { formats: ['EAN13', 'EAN8', 'UPCA'], maxNumberOfSymbols: 1 });
+      } catch (e) { estado('No se pudo leer: ' + motivo(e)); return; }
+      if (vivo && r && L.eanValido(r.text)) {
+        vivo = false;
+        parar();
+        return codigoLeido(r.text, estado);
+      }
+    }
+    await new Promise((ok) => setTimeout(ok, 80));
+  }
+}
+
+async function codigoLeido(codigo, estado) {
+  const dlg = $('#escaner');
+  const ya = items.filter((i) => i.tipo === 'comida' && i.estado === 'ok' && i.codigo === codigo).sort((a, b) => (a.t < b.t ? -1 : 1)).pop();
+  if (ya) { dlg.close(); return repetir(ya.id); } // ya escaneado: al tiro, sin internet y con la última porción
+  const t = nuevaHora();
+  const it = { id: crypto.randomUUID(), tipo: 'comida', t, tiempo: tiempoNuevo(t), codigo, texto: 'Código ' + codigo, estado: 'pendiente', nota: 'sin conexión' };
+  estado('Buscando ' + codigo + '…');
+  let est;
+  try {
+    if (!navigator.onLine) throw new Error('sin internet'); // sin esperar a que falle
+    est = await buscarProducto(codigo);
+  } catch { // sin internet (u Open Food Facts caído): queda anotado y se busca solo después
+    dlg.close();
+    await guardar(it);
+    render();
+    aviso(navigator.onLine ? 'Open Food Facts no responde: se reintenta solo' : 'Sin internet: se busca al volver', 4000);
+    return;
+  }
+  if (!est) { estado('No está en Open Food Facts'); $('#esc-sin').hidden = false; return; }
+  dlg.close();
+  Object.assign(it, est, { estado: 'ok', nota: '' });
+  await guardar(it);
+  render();
+  aviso(`${it.nombre} · ${L.miles(it.kcal)} kcal`, 4000, ['Deshacer', async () => { await borrar(it); render(); }]);
+}
+$('#c-escanear').addEventListener('click', abrirEscaner);
+$('#c-foto-etiqueta').addEventListener('change', (e) => { $('#escaner').close(); fotoElegida(e); });
 
 $('#g-monto').addEventListener('input', (e) => {
   const n = L.leerMonto(e.target.value);
@@ -477,9 +614,10 @@ function abrirEditar(id) {
   const dt = new Date(it.t);
   const horaVista = `${L.diaClave(dt)}T${L.hora(dt)}`;
   const campoHora = `<label>Fecha y hora<input type="datetime-local" name="t" value="${horaVista}"></label>`;
+  const tVisto = it.tipo === 'comida' && L.tiempoDe(it);
   f.innerHTML = it.tipo === 'comida'
     ? `<label>Comida<input name="nombre" value="${esc(it.nombre || it.texto || '')}"></label>
-       ${listo ? `<div class="porcion"><span>Porción</span><div class="mini">${[0.25, 0.5, 0.75, 1, 1.5, 2]
+       ${listo ? `<div class="porcion"><span>Porción</span><div class="mini">${[0.25, 1 / 3, 0.5, 0.75, 1, 1.5, 2]
          .map((x) => `<button type="button" data-porc="${x}">${L.fraccion(x)}</button>`).join('')}</div></div>
        <ul class="alimentos"></ul>` : ''}
        <div class="grid4">
@@ -488,7 +626,8 @@ function abrirEditar(id) {
          <label>C<input name="c" inputmode="numeric" value="${it.c ?? ''}"></label>
          <label>G<input name="g" inputmode="numeric" value="${it.g ?? ''}"></label>
        </div>
-       ${campoHora}
+       <div class="dos"><label>Tiempo de comida<select name="tiempo">${L.TIEMPOS.map((x) => `<option${x === tVisto ? ' selected' : ''}>${x}</option>`).join('')}</select></label>
+         ${campoHora}</div>
        <label>Corrección<input name="correccion" placeholder="ej. era otra cosa" autocomplete="off"></label>
        <div class="acciones"><button value="borrar" class="peligro">Borrar</button>
          <button value="corregir">${it.estado === 'ok' ? 'Corregir' : 'Reintentar'}</button>
@@ -514,6 +653,7 @@ function abrirEditar(id) {
     const lineaAntes = it.tipo === 'gasto' && L.lineaExcel(it);
     // solo si se cambió: el campo no tiene segundos, y reescribir la hora cambiaba la línea del Excel (el importador la duplicaba)
     if (accion === 'guardar' && v.t && v.t !== horaVista && !isNaN(new Date(v.t))) it.t = new Date(v.t).toISOString(); // datetime-local = hora local
+    if (accion === 'guardar' && v.tiempo && v.tiempo !== tVisto) it.tiempo = v.tiempo;
     if (accion === 'borrar') {
       await borrar(it);
       aviso(enExcel ? 'Borrado aquí; en el Excel sigue' : 'Borrado', 5000, ['Deshacer', async () => { await guardar(it); render(); }]);
@@ -547,17 +687,34 @@ function abrirEditar(id) {
   };
   if (it.tipo === 'comida') {
     const campo = (k) => f.elements.namedItem(k);
-    const pintar = () => {
+    const lista = f.querySelector('.alimentos');
+    // filas armadas una vez: pintar() solo cambia cifras, así el campo de gramos no pierde el foco mientras se escribe
+    if (lista) lista.innerHTML = b.alimentos.map((a, i) => `<li><span class="txt"><b>${esc(a.nombre)}</b><small></small></span>` +
+      (a.gramos ? `<label class="gramos"><input data-gr="${i}" inputmode="decimal" enterkeyhint="done" autocomplete="off" aria-label="Gramos de ${esc(a.nombre)}">g</label>` : '') +
+      (b.alimentos.length > 1 ? `<span class="paso"><button type="button" data-al="${i}" data-d="-1" aria-label="Menos ${esc(a.nombre)}">−</button>` +
+        `<b></b><button type="button" data-al="${i}" data-d="1" aria-label="Más ${esc(a.nombre)}">+</button></span>` : '') +
+      '</li>').join('');
+    const pintar = (escribiendo) => {
       const t = L.totales(b);
       if (!manual) for (const k of ['kcal', 'p', 'c', 'g']) campo(k).value = t[k];
       f.querySelectorAll('[data-porc]').forEach((x) => x.classList.toggle('sel', Number(x.dataset.porc) === b.porcion));
-      f.querySelector('.alimentos').innerHTML = b.alimentos.map((a, i) => {
+      b.alimentos.forEach((a, i) => {
+        const li = lista.children[i];
         const k = b.porcion * a.q;
-        return `<li><span class="txt"><b>${esc(a.nombre)}</b><small>${a.gramos ? Math.round(a.gramos * k) + ' g · ' : ''}${Math.round(a.kcal * k)} kcal</small></span>` +
-          (b.alimentos.length > 1 ? `<span class="paso"><button type="button" data-al="${i}" data-d="-1" aria-label="Menos ${esc(a.nombre)}">−</button>` +
-            `<b>${L.fraccion(a.q)}</b><button type="button" data-al="${i}" data-d="1" aria-label="Más ${esc(a.nombre)}">+</button></span>` : '') +
-          '</li>';
-      }).join('');
+        li.querySelector('small').textContent = `${Math.round(a.kcal * k)} kcal`;
+        const gr = li.querySelector('[data-gr]');
+        if (gr && gr !== escribiendo) gr.value = Math.round(a.gramos * k);
+        const q = li.querySelector('.paso b');
+        if (q) q.textContent = L.fraccion(a.q);
+      });
+    };
+    // gramos escritos → cantidad de ese alimento, con las cifras que ya estimó la IA (sin volver a preguntarle)
+    if (lista) lista.oninput = (e) => {
+      const a = b.alimentos[e.target.dataset.gr];
+      if (!a) return;
+      a.q = Math.max(0, parseFloat(e.target.value.replace(',', '.')) || 0) / (a.gramos * b.porcion);
+      manual = false;
+      pintar(e.target);
     };
     f.onclick = (e) => {
       const x = e.target.closest('[data-porc], [data-al]');
@@ -697,7 +854,7 @@ addEventListener('online', procesarCola);
 let ocultaDesde = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { ocultaDesde = Date.now(); return; }
-  if (Date.now() - ocultaDesde > 5 * 60e3) { diaOff = 0; semOff = 0; } // al volver (quizá otro día), no seguir anotando en el día que se miraba
+  if (Date.now() - ocultaDesde > 5 * 60e3) { diaOff = 0; semOff = 0; tiempoElegido = null; } // al volver (quizá otro día), no seguir anotando en el día ni la comida que se miraba
   render();
   procesarCola();
   navigator.serviceWorker?.getRegistration().then((r) => r?.update()).catch(() => {}); // al volver a la app, buscar versión nueva

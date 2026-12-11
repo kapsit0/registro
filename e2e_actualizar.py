@@ -5,9 +5,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
 copia = Path(tempfile.mkdtemp())
-for f in Path(sys.argv[1]).iterdir():
-    if f.is_file():
-        shutil.copy(f, copia)
+shutil.copytree(sys.argv[1], copia, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".git", ".claude", ".impeccable", "__pycache__"))  # con vendor/
 h = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(copia))
 http.server.SimpleHTTPRequestHandler.log_message = lambda *a: None
 srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), h)

@@ -36,7 +36,9 @@ button { cursor: pointer; }
 header { display: flex; gap: 8px; align-items: center; }
 .seg { flex: 1; display: flex; background: var(--linea); border-radius: 10px; padding: 2px; }
 .seg button { flex: 1; border: 0; background: none; padding: 7px 0; border-radius: 8px; font-size: 15px; font-weight: 600; color: var(--suave); }
-.seg button[aria-selected="true"] { background: var(--tarjeta); color: var(--tinta); box-shadow: 0 1px 2px #0002; }
+.seg button[aria-selected="true"], .seg button[aria-pressed="true"] { background: var(--tarjeta); color: var(--tinta); box-shadow: 0 1px 2px #0002; }
+.tiempos { margin-top: 10px; }
+.tiempos button { font-size: 13px; padding: 6px 0; }
 #abrir-ajustes { position: relative; }
 #abrir-ajustes.punto::after { content: ""; position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--peligro); }
 .banner { margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--peligro); color: var(--peligro); font-size: 14px; }
@@ -61,7 +63,7 @@ input, select {
 input:focus, select:focus { border-color: var(--acento); }
 .boton { height: 48px; border-radius: 12px; border: 0; background: var(--acento); color: var(--sobre-acento); font-weight: 600; padding: 0 16px; display: grid; place-items: center; flex: none; }
 .boton svg { width: 24px; height: 24px; }
-#c-camara, #c-galeria { width: 52px; }
+#c-camara, #c-escanear, #c-galeria { width: 48px; padding: 0; }
 .boton.secundario { background: var(--tarjeta); color: var(--acento); border: 1px solid var(--linea); }
 .recientes { display: flex; gap: 8px; overflow-x: auto; margin: 10px -16px 0; padding: 0 16px; scrollbar-width: none; }
 .recientes::-webkit-scrollbar { display: none; }
@@ -113,7 +115,7 @@ dialog label input, dialog label select { color: var(--tinta); font-size: 17px; 
 .porcion { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--suave); }
 .mini { display: flex; gap: 4px; }
 .mini button, .paso button {
-  min-width: 38px; height: 38px; padding: 0 8px; border-radius: 19px; border: 1px solid var(--linea);
+  min-width: 36px; height: 38px; padding: 0 6px; border-radius: 19px; border: 1px solid var(--linea);
   background: none; color: var(--tinta); font-weight: 600; font-size: 16px;
 }
 .mini button.sel { background: var(--acento); border-color: var(--acento); color: var(--sobre-acento); }
@@ -126,6 +128,13 @@ dialog label input, dialog label select { color: var(--tinta); font-size: 17px; 
 .paso { display: flex; align-items: center; gap: 2px; }
 .paso button { font-size: 20px; padding: 0; width: 38px; }
 .paso b { min-width: 30px; text-align: center; font-variant-numeric: tabular-nums; }
+dialog .gramos { display: flex; align-items: center; gap: 4px; flex: none; font-size: 14px; }
+dialog .gramos input { width: 62px; height: 38px; padding: 0 8px; border-radius: 10px; text-align: right; font-size: 16px; } /* 16 px: con menos, el iPhone hace zoom */
+.dos { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 8px; }
+.visor { position: relative; border-radius: 12px; overflow: hidden; background: #000; aspect-ratio: 4 / 3; }
+.visor video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.visor::after { content: ""; position: absolute; left: 10%; right: 10%; top: 50%; height: 2px; background: #e5484d; } /* dónde apuntar: se lee la franja del medio */
+#esc-estado { margin: 0; text-align: center; color: var(--suave); font-size: 15px; min-height: 20px; }
 .acciones { display: flex; gap: 8px; margin-top: 4px; }
 .acciones button { flex: 1; height: 48px; border-radius: 12px; border: 1px solid var(--linea); background: none; font-weight: 600; }
 .acciones .falso-boton { flex: 1; display: grid; place-items: center; height: 48px; border: 1px solid var(--linea); border-radius: 12px; font-weight: 600; font-size: 17px; color: var(--tinta); }
@@ -167,11 +176,15 @@ dialog label input, dialog label select { color: var(--tinta); font-size: 17px; 
       <input id="c-foto" type="file" accept="image/*" capture="environment" hidden>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
     </label>
+    <button type="button" class="boton secundario" id="c-escanear" aria-label="Código de barras">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M8 9v6M11 9v6M14 9v6M17 9v6"/></svg>
+    </button>
     <label class="boton secundario" id="c-galeria" aria-label="Elegir foto">
       <input id="c-foto-galeria" type="file" accept="image/*" multiple hidden>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M5 17l4.5-4.5 3 3 2.5-2.5L19 17"/></svg>
     </label>
   </form>
+  <div id="c-tiempos" class="seg tiempos" role="group" aria-label="Comida del día"></div>
   <div id="c-recientes" class="recientes" aria-label="Repetir"></div>
   <ul id="c-lista" class="lista"></ul>
 </section>
@@ -192,6 +205,17 @@ dialog label input, dialog label select { color: var(--tinta); font-size: 17px; 
 </section>
 
 <dialog id="editar"><form method="dialog" tabindex="-1" autofocus></form></dialog>
+
+<dialog id="escaner">
+  <form method="dialog" tabindex="-1" autofocus>
+    <div class="visor"><video playsinline muted></video></div>
+    <p id="esc-estado" role="status"></p>
+    <div class="acciones" id="esc-sin" hidden>
+      <label class="falso-boton"><input id="c-foto-etiqueta" type="file" accept="image/*" capture="environment" hidden>Foto de la etiqueta</label>
+    </div>
+    <div class="acciones"><button value="cancelar">Cancelar</button></div>
+  </form>
+</dialog>
 
 <dialog id="ajustes">
   <form method="dialog" tabindex="-1" autofocus>

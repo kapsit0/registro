@@ -18,7 +18,27 @@ assert.equal(L.leerMonto(''), 0);
 assert.equal(L.lineaExcel({ t: new Date(2026, 10, 5, 9, 5, 59).toISOString(), monto: 1700, cat: 'Comida', detalle: 'pan; queso\n' }),
   '2026-11-05 09:05:59;1700;Comida;pan queso');
 assert.deepEqual([7, 10, 11, 15, 16, 19, 20, 23, 1].map((h) => L.momento(new Date(2026, 10, 23, h, 59))),
-  ['Desayuno', 'Desayuno', 'Almuerzo', 'Almuerzo', 'Once', 'Once', 'Cena', 'Cena', 'Noche']);
+  ['Desayuno', 'Desayuno', 'Almuerzo', 'Almuerzo', 'Once', 'Once', 'Cena', 'Cena', 'Snack']);
+{ // comida del día elegida a mano (tiempo) o por la hora; copiar la de un día anterior
+  const c = (nombre, dia, h, tiempo) => ({ tipo: 'comida', estado: 'ok', nombre, kcal: 100, tiempo, t: new Date(2026, 11, dia, h).toISOString() });
+  assert.equal(L.tiempoDe(c('pan', 10, 15)), 'Almuerzo');
+  assert.equal(L.tiempoDe(c('pan', 10, 15, 'Desayuno')), 'Desayuno'); // anotado tarde, pero era el desayuno
+  assert.equal(L.tiempoDe(c('pan', 10, 15, 'Noche')), 'Almuerzo'); // valor desconocido: por la hora
+  const hoy = new Date(2026, 11, 11, 9);
+  const lista = [c('pan', 10, 8), c('café', 10, 8), c('yogurt', 10, 16, 'Snack'), c('huevo', 8, 9), c('té', 8, 9), c('jugo', 3, 8), c('leche', 3, 8),
+    c('maní', 10, 11, 'Snack'), c('pan', 11, 8)];
+  assert.deepEqual(L.comidaAnterior(lista, hoy, 'Desayuno').map((i) => i.nombre), ['pan', 'café']); // ayer, no el 8
+  assert.deepEqual(L.comidaAnterior(lista, new Date(2026, 11, 10), 'Desayuno').map((i) => i.nombre), ['huevo', 'té']); // antes del día que se mira
+  assert.deepEqual(L.comidaAnterior(lista, hoy, 'Snack').map((i) => i.nombre), ['maní', 'yogurt']); // por tiempo elegido, en orden de hora
+  assert.equal(L.comidaAnterior([c('jugo', 3, 8), c('leche', 3, 8)], hoy, 'Desayuno'), null); // hace más de 7 días
+  assert.equal(L.comidaAnterior([c('jugo', 4, 8), c('leche', 4, 8)], hoy, 'Desayuno').length, 2); // justo 7
+  assert.equal(L.comidaAnterior(lista, hoy, 'Cena'), null);
+  assert.equal(L.comidaAnterior([c('pan', 10, 8), c('té', 10, 8)].map((i, n) => ({ ...i, estado: n ? 'error' : 'ok' })), hoy, 'Desayuno'), null); // 1 sola: ya está en los recientes
+  // recientes: primero lo de la comida elegida, aunque sea otra hora
+  const r = [c('pan', 9, 8), c('pan', 8, 8), c('maní', 9, 21, 'Snack')];
+  assert.deepEqual(L.recientes(r, hoy, 8, 'comida', '', 'Snack').map((i) => i.nombre), ['maní', 'pan']);
+  assert.deepEqual(L.recientes(r, hoy).map((i) => i.nombre), ['pan', 'maní']);
+}
 assert.equal(L.sumar([{ kcal: 650 }, { kcal: '325' }, {}], 'kcal'), 975);
 const est = L.leerEstimacion({ choices: [{ message: { content: '```json\n{"nombre":"Arroz con pollo","alimentos":[' +
   '{"nombre":"arroz","gramos":150,"kcal":195.4,"proteina":4,"carbohidratos":42,"grasa":-1},' +
@@ -37,7 +57,7 @@ assert.equal(L.paso(1, 1), 1.5);
 assert.equal(L.paso(0, -1), 0);
 assert.equal(L.paso(4, 1), 4);
 assert.equal(L.paso(1.2, 1), 1.5); // fuera de la lista: al siguiente
-assert.deepEqual([0, 0.25, 0.5, 1, 1.5, 2.75, 1.2].map(L.fraccion), ['0', '¼', '½', '1', '1½', '2¾', '1,2']);
+assert.deepEqual([0, 0.25, 0.5, 1, 1.5, 2.75, 1.2, 1 / 3, 2 / 3, 5 / 6].map(L.fraccion), ['0', '¼', '½', '1', '1½', '2¾', '1,2', '⅓', '⅔', '0,83']);
 {
   const c = (nombre, dia, estado = 'ok') => ({ tipo: 'comida', estado, nombre, t: new Date(2026, 10, dia, 13).toISOString() });
   const lista = [c('Pan con palta', 20), c('pan con palta ', 22), c('Yogurt', 23), c('Pastel', 1), c('Foto', 23, 'error'),
@@ -92,6 +112,12 @@ assert.throws(() => L.leerEstimacion({ choices: [{ message: { content: '{"nombre
   assert.equal(sin({ product_name: '' }).nombre, 'agua');
   assert.equal(L.conOFF(leer('7801610001196'), { status: 0 }), null); // no está en OFF
   assert.equal(L.conOFF(est, coca), null); // la IA vio un plato con varios alimentos: no se reemplaza
+  // escáner del teléfono: sin IA
+  const d = L.deCodigo('7801610001196', coca);
+  assert.deepEqual([d.nombre, d.codigo, d.kcal, d.alimentos[0].gramos], ['Coca-Cola', '7801610001196', 154, 350]);
+  assert.equal(L.deCodigo('7801610001196', { status: 1, product: { product_quantity: 1000, nutriments: { 'energy-kcal_100g': 360 } } }).kcal, 360); // envase grande: 100 g
+  assert.equal(L.deCodigo('7801610001196', { status: 1, product: { nutriments: { 'energy-kcal_100g': 50 } } }).nombre, 'Producto'); // sin nombre
+  assert.equal(L.deCodigo('7801610001196', { status: 0 }), null);
 }
 { // hora de la foto (EXIF): JPEG mínimo con APP1 Exif armado a mano, 'MM' (iPhone) e 'II'
   const jpeg = ({ le = false, original = '2026:11:23 13:20:05', dt = '2026:11:20 08:00:00' } = {}) => {

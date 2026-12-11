@@ -32,6 +32,19 @@ barras = OUT / "barras.jpg"
 lienzo = Image.new("RGB", (1400, 1000), "#d9d2c3"); lienzo.paste(Image.open(buf).convert("RGB"), (300, 380))
 lienzo.rotate(6, fillcolor="#d9d2c3").save(barras, quality=80)
 
+# cámara falsa para el escáner (v25): un canvas que muestra el código de window.__barras (data URL)
+import base64
+def data_url(codigo):
+    b = io.BytesIO(); barcode.get("ean13", codigo, writer=ImageWriter()).write(b)
+    return "data:image/png;base64," + base64.b64encode(b.getvalue()).decode()
+COCA, DESCONOCIDO = data_url("780161000119"), data_url("200000000001")
+CODIGO_DESCONOCIDO = barcode.get("ean13", "200000000001").get_fullcode()
+CAMARA = """Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => {
+  const img = new Image(); img.src = window.__barras; await img.decode();
+  const c = document.createElement('canvas'); c.width = 1280; c.height = 960; const g = c.getContext('2d');
+  const pintar = () => { g.fillStyle = '#d9d2c3'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, (c.width - img.width) / 2, (c.height - img.height) / 2); };
+  pintar(); setInterval(pintar, 100); return c.captureStream(10); } } });"""
+
 errores = []
 with sync_playwright() as p:
     MOTOR = os.environ.get("MOTOR", "chrome")  # chrome | webkit (motor de Safari, emulando iPhone)
@@ -42,6 +55,7 @@ with sync_playwright() as p:
         nav = p.chromium.launch(channel="chrome", headless=True)
         ctx = nav.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, accept_downloads=True, has_touch=True)
     ctx.add_init_script("delete Navigator.prototype.canShare; delete Navigator.prototype.share")  # Chrome Mac sí tiene hoja de compartir; aquí probamos la descarga
+    ctx.add_init_script(CAMARA)
     pg = ctx.new_page()
     pg.on("response", lambda r: r.status >= 400 and print("404:", r.url))
     pg.on("pageerror", lambda e: errores.append(str(e)))
@@ -161,6 +175,91 @@ with sync_playwright() as p:
     expect(fila).to_contain_text("½ porción")
     assert int(fila.locator(".num").inner_text().replace(".", "")) == final
     print(f"porciones: {total} → ½ {medio} → primer alimento ¾ {final}")
+    # v25: gramos escritos (sin IA): el doble de gramos = el doble de kcal de ese alimento; Intro guarda
+    fila.click()
+    primero = pg.locator("#editar .alimentos li").first
+    g0 = int(primero.locator("[data-gr]").input_value()); k0 = int(primero.locator("small").inner_text().split()[0])
+    primero.locator("[data-gr]").fill(str(g0 * 2))
+    assert abs(int(primero.locator("small").inner_text().split()[0]) - 2 * k0) <= 2 + 0.03 * k0, (k0, primero.inner_text())  # g0 venía redondeado
+    expect(primero.locator(".paso b")).to_have_text(re.compile(r"^1(½|,4\d|,5\d)$"))  # era ¾
+    expect(primero.locator("[data-gr]")).to_have_value(str(g0 * 2))  # no se reescribe mientras se escribe
+    pg.click("#editar [data-porc='0.3333333333333333']")
+    expect(primero.locator("[data-gr]")).not_to_have_value(str(g0 * 2))  # ⅓ del plato: sí se recalcula
+    tercio = int(pg.input_value("#editar [name=kcal]"))
+    primero.locator("[data-gr]").press("Enter")
+    expect(fila).to_contain_text("⅓ porción")
+    assert int(fila.locator(".num").inner_text().replace(".", "")) == tercio
+    print(f"gramos: {g0} → {g0 * 2} g, ⅓ del plato = {tercio} kcal")
+
+    # v25: código de barras leído en el teléfono → Open Food Facts directo (sin IA); repetido = al tiro y sin internet
+    n0 = pg.locator("#c-lista li[data-id]").count()
+    pg.evaluate(f"window.__barras = '{COCA}'")
+    t0 = time.time()
+    pg.click("#c-escanear")
+    expect(pg.locator("#aviso")).to_contain_text("Coca-Cola · 154 kcal", timeout=15000)
+    print(f"escáner: Coca-Cola en {time.time() - t0:.1f} s")
+    expect(pg.locator("#escaner")).not_to_be_visible()
+    expect(pg.locator("#c-lista li[data-id]")).to_have_count(n0 + 1)
+    ctx.set_offline(True)
+    pg.click("#c-escanear")
+    expect(pg.locator("#c-lista li[data-id]")).to_have_count(n0 + 2)
+    expect(pg.locator("#aviso")).to_contain_text("Coca-Cola · 154 kcal")
+    pg.click("#aviso button")
+    expect(pg.locator("#c-lista li[data-id]")).to_have_count(n0 + 1)
+    if MOTOR == "chrome":  # no está en Open Food Facts (simulado; en WebKit page.route no alcanza con el service worker)
+        pg.evaluate(f"window.__barras = '{DESCONOCIDO}'")
+        pg.click("#c-escanear")  # sin internet: queda anotado y se busca al volver
+        fila = pg.locator("#c-lista li[data-id]", has_text=CODIGO_DESCONOCIDO)
+        expect(fila).to_contain_text("sin conexión")
+        def no_esta(route): route.fulfill(status=404, headers={"Access-Control-Allow-Origin": "*"}, content_type="application/json", body='{"status":0}')
+        pg.route(re.compile(r"openfoodfacts\.org/api/v2/product/" + CODIGO_DESCONOCIDO), no_esta)
+        ctx.set_offline(False)
+        pg.evaluate("dispatchEvent(new Event('online'))")
+        expect(fila).to_contain_text("no está en Open Food Facts", timeout=15000)
+        fila.click(); pg.click("#editar button[value=borrar]")
+        pg.click("#c-escanear")  # con internet: lo dice ahí mismo y ofrece la foto de la etiqueta
+        expect(pg.locator("#esc-estado")).to_have_text("No está en Open Food Facts", timeout=15000)
+        expect(pg.locator("#esc-sin")).to_be_visible()
+        pg.screenshot(path=OUT / "escaner-no-esta.png")
+        pg.click("#escaner button[value=cancelar]")
+        pg.unroute(re.compile(r"openfoodfacts\.org/api/v2/product/" + CODIGO_DESCONOCIDO))
+        expect(pg.locator("#c-lista li[data-id]")).to_have_count(n0 + 1)
+    ctx.set_offline(False)
+
+    # v25: comida del día elegida a mano (aunque sea otra hora) y copiar la de ayer completa, sin IA
+    def momento(h): return "Snack" if h < 5 else "Desayuno" if h < 11 else "Almuerzo" if h < 16 else "Once" if h < 20 else "Cena"
+    ahora_t = momento(datetime.now().hour); otro = "Once" if ahora_t == "Snack" else "Snack"
+    expect(pg.locator(f"#c-tiempos [data-tiempo={ahora_t}]")).to_have_attribute("aria-pressed", "true")
+    ctx.set_offline(True)
+    pg.click("[data-dia='-1']"); n_ayer = pg.locator("#c-lista li[data-id]").count()
+    pg.click(f"#c-tiempos [data-tiempo={otro}]")
+    for nombre in ["látano", "Coca"]:
+        pg.locator("#c-recientes button[data-rep]", has_text=nombre).first.click()
+    expect(pg.locator("#c-lista li[data-id]")).to_have_count(n_ayer + 2)
+    expect(pg.locator("#c-lista li.grupo").last).to_contain_text(re.compile(otro, re.I))
+    pg.click("#c-dia")
+    n_hoy = pg.locator("#c-lista li[data-id]").count()
+    copiar = pg.locator("#c-recientes button[data-copiar]")
+    expect(copiar).to_contain_text(f"{otro} de ayer")
+    pg.screenshot(path=OUT / "v25-tiempos.png")
+    copiar.click()
+    expect(pg.locator("#c-lista li[data-id]")).to_have_count(n_hoy + 2)
+    expect(pg.locator("#aviso")).to_contain_text(otro)
+    expect(copiar).to_have_count(0)  # hoy ya tiene esa comida
+    pg.click("#aviso button")
+    expect(pg.locator("#c-lista li[data-id]")).to_have_count(n_hoy)
+    # mover a otra comida desde editar; luego dejar ayer como estaba
+    pg.click("[data-dia='-1']")
+    pg.locator("#c-lista li[data-id]", has_text="Coca").last.click()
+    pg.select_option("#editar [name=tiempo]", ahora_t); pg.click("#editar button[value=guardar]")
+    expect(pg.locator("#c-lista li.grupo")).to_have_count(2)  # ayer: solo estas dos, ahora en comidas distintas
+    expect(pg.locator("#c-lista li.grupo", has_text=re.compile(ahora_t, re.I))).to_have_count(1)
+    for _ in range(2):
+        pg.locator("#c-lista li[data-id]", has_text=re.compile("látano|Coca")).last.click(); pg.click("#editar button[value=borrar]")
+    expect(pg.locator("#c-lista li[data-id]")).to_have_count(n_ayer)
+    pg.click("#c-dia"); pg.click(f"#c-tiempos [data-tiempo={ahora_t}]")
+    ctx.set_offline(False)
+    print(f"v25: {otro} elegido, copiado de ayer y movido ok")
 
     # clave mala → "clave inválida"; al pegar la buena (con texto alrededor) se reintenta sola
     pg.click("#abrir-ajustes"); pg.fill("#ajustes [name=clave]", "sk-or-v1-malo"); pg.click("#ajustes button[value=ok]")
@@ -377,6 +476,6 @@ with sync_playwright() as p:
     nav.close()
 
 print("export:", lineas)
-errores = [e for e in errores if not any(f"status of {c}" in e for c in (400, 401, 402))]  # foto mala, clave mala y 402 simulado: esperados
+errores = [e for e in errores if not any(f"status of {c}" in e for c in (400, 401, 402, 404))]  # foto mala, clave mala, 402 y «no está en OFF» simulados: esperados
 assert not errores, errores
 print("e2e: ok")

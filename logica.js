@@ -96,6 +96,10 @@ export function conOFF(est, off) {
   return { ...r, ...totales(r) };
 }
 
+// Código leído en el teléfono (escáner): solo Open Food Facts, sin IA. null = no está o no trae kcal.
+export const deCodigo = (codigo, off) =>
+  conOFF({ nombre: 'Producto', codigo, alimentos: [{ nombre: 'Producto', gramos: 100, kcal: 0, p: 0, c: 0, g: 0, q: 1 }], porcion: 1 }, off);
+
 // Totales = Σ alimento × su cantidad, × porción del plato. Se guardan en el ítem para sumar sin recalcular.
 export function totales({ alimentos, porcion = 1 }) {
   const t = (k) => Math.round(alimentos.reduce((s, a) => s + a[k] * a.q, 0) * porcion);
@@ -113,19 +117,18 @@ export function paso(q, dir) {
 }
 export function fraccion(x) {
   const ent = Math.floor(x);
-  const fr = { 0.25: '¼', 0.5: '½', 0.75: '¾' }[Math.round((x - ent) * 100) / 100];
+  const fr = { 0.25: '¼', 0.33: '⅓', 0.5: '½', 0.67: '⅔', 0.75: '¾' }[Math.round((x - ent) * 100) / 100];
   if (fr) return (ent || '') + fr;
-  return Number.isInteger(x) ? String(x) : String(x).replace('.', ',');
+  return String(Math.round(x * 100) / 100).replace('.', ','); // desde gramos escritos: 0,83
 }
 
 export const normal = (s) => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 
 // Comidas para repetir con un toque: las más frecuentes de los últimos 30 días (por nombre), la última versión de cada una.
-// Primero lo anotado a esta misma hora del día (al desayuno, lo que se suele desayunar).
+// Primero lo de la comida elegida (m0; sin elegir, la de esta hora): al desayuno, lo que se suele desayunar.
 // Gastos: mismo monto, categoría y detalle cuentan como el mismo.
 // buscar: todo el historial que tenga cada palabra escrita (sin tildes ni mayúsculas).
-export function recientes(items, ahora = new Date(), n = 8, tipo = 'comida', buscar = '') {
-  const m0 = momento(ahora);
+export function recientes(items, ahora = new Date(), n = 8, tipo = 'comida', buscar = '', m0 = momento(ahora)) {
   const palabras = normal(buscar).split(/\s+/).filter(Boolean);
   const desde = palabras.length ? '' : new Date(ahora - 30 * 864e5).toISOString();
   const clave = tipo === 'comida'
@@ -140,7 +143,7 @@ export function recientes(items, ahora = new Date(), n = 8, tipo = 'comida', bus
     if (!k) continue;
     const r = m.get(k) || { veces: 0, aEstaHora: 0, ult: i };
     r.veces++;
-    if (momento(new Date(i.t)) === m0) r.aEstaHora++;
+    if (tiempoDe(i) === m0) r.aEstaHora++; // gastos: sin tiempo guardado, por la hora
     if (i.t > r.ult.t) r.ult = i;
     m.set(k, r);
   }
@@ -177,11 +180,27 @@ const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 export const diaCorto = (d) => `${DIAS[d.getDay()]} ${d.getDate()}`;
 
-// Comidas del día en Chile, por la hora en que se anotaron.
+// Comidas del día en Chile. Sin elegir una, va por la hora; `tiempo` guardado = la eligió la persona.
+export const TIEMPOS = ['Desayuno', 'Almuerzo', 'Once', 'Cena', 'Snack'];
 export const momento = (d) => {
   const h = d.getHours();
-  return h < 5 ? 'Noche' : h < 11 ? 'Desayuno' : h < 16 ? 'Almuerzo' : h < 20 ? 'Once' : 'Cena';
+  return h < 5 ? 'Snack' : h < 11 ? 'Desayuno' : h < 16 ? 'Almuerzo' : h < 20 ? 'Once' : 'Cena';
 };
+export const tiempoDe = (i) => (TIEMPOS.includes(i.tiempo) ? i.tiempo : momento(new Date(i.t)));
+
+// Esa comida completa del último día anterior (hasta 7 días) que la tuvo con 2 o más cosas, para copiarla de una vez.
+export function comidaAnterior(items, dia, tiempo) {
+  const k = diaClave(dia);
+  const desde = diaClave(new Date(dia.getFullYear(), dia.getMonth(), dia.getDate() - 7));
+  const porDia = new Map();
+  for (const i of items) {
+    if (i.tipo !== 'comida' || i.estado !== 'ok' || tiempoDe(i) !== tiempo) continue;
+    const d = diaClave(new Date(i.t));
+    if (d < k && d >= desde) porDia.set(d, [...(porDia.get(d) || []), i]);
+  }
+  const lista = porDia.get([...porDia.keys()].sort().pop());
+  return lista && lista.length > 1 ? lista.sort((a, b) => (a.t < b.t ? -1 : 1)) : null;
+}
 
 // Lunes 00:00 local de la semana de d (semana lunes–domingo, como el panel de Finanzas).
 export function inicioSemana(d) {
