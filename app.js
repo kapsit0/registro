@@ -1,6 +1,6 @@
 import * as L from './logica.js';
 
-const VERSION = '32';
+const VERSION = '33';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -161,6 +161,16 @@ function renderComida() {
     const v = L.sumar(ok, k);
     return `<div><span>${n}</span><b>${v}</b> / ${m[k]} g<i style="--p:${m[k] ? Math.min(100, (100 * v) / m[k]) : 0}%"></i></div>`;
   }).join(''));
+  // fibra, azúcar y sodio: solo si hoy hay comidas que los traen (las anteriores a v33 no)
+  const conMicros = ok.some((i) => (i.alimentos || []).some((a) => 'fib' in a));
+  $('#c-micros').hidden = !conMicros;
+  if (conMicros) {
+    const [fib, azu, sod] = ['fib', 'azu', 'sod'].map((x) => L.sumar(ok, x));
+    // referencias: fibra 14 g por 1.000 kcal, azúcar bajo el 10 % de las kcal, sodio bajo 2 g (OMS)
+    $('#c-micros').textContent = m
+      ? `Fibra ${fib}/${Math.round((14 * m.kcal) / 1000)} g · Azúcar ${azu}/${Math.round((0.1 * m.kcal) / 4)} g · Sodio ${L.kg1(sod / 1000)}/2 g`
+      : `Fibra ${fib} g · Azúcar ${azu} g · Sodio ${L.miles(sod)} mg`;
+  }
   pintarAgua();
   poner($('#c-tiempos'), L.TIEMPOS.map((x) => `<button type="button" data-tiempo="${x}" aria-pressed="${x === tiempoVisto()}">${x}</button>`).join(''));
   pintarRecientes();
@@ -1010,6 +1020,7 @@ function abrirEditar(id) {
          <label>C<input name="c" inputmode="numeric" value="${it.c ?? ''}"></label>
          <label>G<input name="g" inputmode="numeric" value="${it.g ?? ''}"></label>
        </div>
+       <div class="pie" id="micros-ed"></div>
        <div class="dos"><label>Tiempo de comida<select name="tiempo">${L.TIEMPOS.map((x) => `<option${x === tVisto ? ' selected' : ''}>${x}</option>`).join('')}</select></label>
          ${campoHora}</div>
        <label>Corrección<input name="correccion" placeholder="ej. era otra cosa" autocomplete="off"></label>
@@ -1095,6 +1106,7 @@ function abrirEditar(id) {
     const pintar = (escribiendo) => {
       const t = L.totales(b);
       if (!manual) for (const k of ['kcal', 'p', 'c', 'g']) campo(k).value = t[k];
+      $('#micros-ed').textContent = b.alimentos.some((a) => 'fib' in a) ? `Fibra ${t.fib} g · Azúcar ${t.azu} g · Sodio ${L.miles(t.sod)} mg` : '';
       f.querySelectorAll('[data-porc]').forEach((x) => x.classList.toggle('sel', Number(x.dataset.porc) === b.porcion));
       b.alimentos.forEach((a, i) => {
         const li = lista.children[i];

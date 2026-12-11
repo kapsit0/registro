@@ -10,7 +10,7 @@ export const PROMPT =
   'estima la porción que se ve. nombre: el plato completo, máximo 4 palabras en español. ' +
   'alimentos: cada alimento por separado (un producto envasado o un plato indivisible = 1 alimento), ' +
   'con su nombre corto, gramos (o ml) estimados, y kcal y gramos de proteína, carbohidratos y grasa ' +
-  'para esa cantidad. Cifras enteras. codigo: si se ve un código de barras, sus dígitos tal como están ' +
+  'para esa cantidad, además de gramos de fibra y de azúcar y miligramos de sodio. Cifras enteras. codigo: si se ve un código de barras, sus dígitos tal como están ' +
   'impresos bajo las barras; si no se ve o no se leen todos, texto vacío.';
 
 const ALIMENTO = {
@@ -22,8 +22,11 @@ const ALIMENTO = {
     proteina: { type: 'integer' },
     carbohidratos: { type: 'integer' },
     grasa: { type: 'integer' },
+    fibra: { type: 'integer' },
+    azucar: { type: 'integer' },
+    sodio: { type: 'integer' }, // mg
   },
-  required: ['nombre', 'gramos', 'kcal', 'proteina', 'carbohidratos', 'grasa'],
+  required: ['nombre', 'gramos', 'kcal', 'proteina', 'carbohidratos', 'grasa', 'fibra', 'azucar', 'sodio'],
 };
 const ESQUEMA = {
   type: 'object',
@@ -88,6 +91,9 @@ function plato(j) {
     p: n(a.proteina),
     c: n(a.carbohidratos),
     g: n(a.grasa),
+    fib: n(a.fibra),
+    azu: n(a.azucar),
+    sod: n(a.sodio),
     q: 1,
   }));
   if (!alimentos.length) throw new Error('sin alimentos');
@@ -120,7 +126,7 @@ export function cuerpoSugerencias({ tiempo, obj, frecuentes = [], evitar = [] })
     (frecuentes.length ? `Usa de preferencia cosas que suele comer: ${frecuentes.join(', ')}. ` : '') +
     (evitar.length ? `No repitas: ${evitar.join(', ')}. ` : '') +
     'nombre: el plato, máximo 4 palabras en español. alimentos: cada alimento con su nombre corto, gramos (o ml), ' +
-    'y kcal y gramos de proteína, carbohidratos y grasa para esa cantidad. Cifras enteras.';
+    'y kcal y gramos de proteína, carbohidratos y grasa para esa cantidad, más gramos de fibra y azúcar y mg de sodio. Cifras enteras.';
   return {
     models: MODELOS,
     messages: [{ role: 'user', content: [{ type: 'text', text: texto }] }],
@@ -158,6 +164,7 @@ export function contexto({ m, comidas, quemadas = 0, promedio = 0, kg = 0, pesoM
   return [
     m ? `meta ${m.kcal} kcal (P ${m.p} g, C ${m.c} g, G ${m.g} g)` : 'sin meta definida',
     `hoy comí ${s('kcal')} kcal (P ${s('p')} g, C ${s('c')} g, G ${s('g')} g)`,
+    comidas.some((i) => i.fib != null) ? `fibra ${s('fib')} g, azúcar ${s('azu')} g, sodio ${s('sod')} mg` : '',
     quemadas ? `ejercicio ${quemadas} kcal` : '',
     m ? `me quedan ${m.kcal + quemadas - s('kcal')} kcal` : '',
     comidas.length ? `comidas de hoy: ${comidas.map((i) => `${i.nombre} ${i.kcal} kcal`).join(', ')}` : 'hoy no he anotado comidas',
@@ -183,7 +190,7 @@ export function cuerpoPlan({ objs, frecuentes = [] }) {
     'Cada una cerca de sus kcal sin pasarse, distintas entre sí, simples y comunes en Chile. ' +
     (frecuentes.length ? `Usa de preferencia cosas que suele comer: ${frecuentes.join(', ')}. ` : '') +
     'tiempo: el nombre de la comida tal cual. nombre: el plato, máximo 4 palabras en español. alimentos: cada alimento con su ' +
-    'nombre corto, gramos (o ml), y kcal y gramos de proteína, carbohidratos y grasa para esa cantidad. Cifras enteras.';
+    'nombre corto, gramos (o ml), y kcal y gramos de proteína, carbohidratos y grasa para esa cantidad, más gramos de fibra y azúcar y mg de sodio. Cifras enteras.';
   return {
     models: MODELOS,
     messages: [{ role: 'user', content: [{ type: 'text', text: texto }] }],
@@ -234,7 +241,8 @@ export function conOFF(est, off) {
   const gramos = Math.round(Number(p.serving_quantity) || (envase && envase <= 600 ? envase : est.alimentos[0].gramos || 100));
   const k = (x) => Math.max(0, Math.round(((Number(n[x]) || 0) * gramos) / 100));
   const nombre = String(p.product_name_es || p.product_name || '').trim().slice(0, 40) || est.alimentos[0].nombre;
-  const alimentos = [{ nombre, gramos, kcal: k('energy-kcal_100g'), p: k('proteins_100g'), c: k('carbohydrates_100g'), g: k('fat_100g'), q: 1 }];
+  const alimentos = [{ nombre, gramos, kcal: k('energy-kcal_100g'), p: k('proteins_100g'), c: k('carbohydrates_100g'), g: k('fat_100g'),
+    fib: k('fiber_100g'), azu: k('sugars_100g'), sod: Math.max(0, Math.round((Number(n.sodium_100g) || 0) * gramos * 10)), q: 1 }]; // sodio de OFF: g/100 g → mg
   const r = { ...est, nombre: nombre.slice(0, 60), alimentos, porcion: 1 };
   return { ...r, ...totales(r) };
 }
@@ -245,8 +253,8 @@ export const deCodigo = (codigo, off) =>
 
 // Totales = Σ alimento × su cantidad, × porción del plato. Se guardan en el ítem para sumar sin recalcular.
 export function totales({ alimentos, porcion = 1 }) {
-  const t = (k) => Math.round(alimentos.reduce((s, a) => s + a[k] * a.q, 0) * porcion);
-  return { kcal: t('kcal'), p: t('p'), c: t('c'), g: t('g') };
+  const t = (k) => Math.round(alimentos.reduce((s, a) => s + (Number(a[k]) || 0) * a.q, 0) * porcion); // sin el dato (registros viejos) = 0
+  return { kcal: t('kcal'), p: t('p'), c: t('c'), g: t('g'), fib: t('fib'), azu: t('azu'), sod: t('sod') };
 }
 
 // Comidas guardadas antes de separar alimentos: un solo alimento con sus totales.

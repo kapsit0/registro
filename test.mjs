@@ -140,15 +140,16 @@ assert.equal(L.sumar([{ kcal: 650 }, { kcal: '325' }, {}], 'kcal'), 975);
   assert.equal(L.kg1(74), '74,0');
 }
 const est = L.leerEstimacion({ choices: [{ message: { content: '```json\n{"nombre":"Arroz con pollo","alimentos":[' +
-  '{"nombre":"arroz","gramos":150,"kcal":195.4,"proteina":4,"carbohidratos":42,"grasa":-1},' +
-  '{"nombre":"pollo","gramos":120,"kcal":198,"proteina":37,"carbohidratos":0,"grasa":4}]}\n```' } }] });
+  '{"nombre":"arroz","gramos":150,"kcal":195.4,"proteina":4,"carbohidratos":42,"grasa":-1,"fibra":1,"azucar":0,"sodio":8},' +
+  '{"nombre":"pollo","gramos":120,"kcal":198,"proteina":37,"carbohidratos":0,"grasa":4}]}\n```' } }] }); // sin fibra/azúcar/sodio: 0
 assert.equal(est.nombre, 'Arroz con pollo');
-assert.deepEqual(est.alimentos[0], { nombre: 'arroz', gramos: 150, kcal: 195, p: 4, c: 42, g: 0, q: 1 });
-assert.deepEqual(L.totales(est), { kcal: 393, p: 41, c: 42, g: 4 });
+assert.deepEqual(est.alimentos[0], { nombre: 'arroz', gramos: 150, kcal: 195, p: 4, c: 42, g: 0, fib: 1, azu: 0, sod: 8, q: 1 });
+assert.deepEqual(L.totales(est), { kcal: 393, p: 41, c: 42, g: 4, fib: 1, azu: 0, sod: 8 });
 assert.equal(est.kcal, 393);
 est.alimentos[0].q = 0.5; // media porción de arroz
-assert.deepEqual(L.totales(est), { kcal: 296, p: 39, c: 21, g: 4 });
-assert.deepEqual(L.totales({ ...est, porcion: 0.5 }), { kcal: 148, p: 20, c: 11, g: 2 });
+assert.deepEqual(L.totales(est), { kcal: 296, p: 39, c: 21, g: 4, fib: 1, azu: 0, sod: 4 });
+assert.deepEqual(L.totales({ ...est, porcion: 0.5 }), { kcal: 148, p: 20, c: 11, g: 2, fib: 0, azu: 0, sod: 2 });
+assert.deepEqual(L.totales({ alimentos: [{ kcal: 100, p: 1, c: 2, g: 3, q: 1 }] }), { kcal: 100, p: 1, c: 2, g: 3, fib: 0, azu: 0, sod: 0 }); // registro viejo
 assert.equal(L.describir({ ...est, ...L.totales(est) }), 'Arroz con pollo · 296 kcal (arroz 75 g, pollo 120 g)');
 assert.deepEqual(L.alimentosDe({ nombre: 'Pan', kcal: 250, p: 8, c: 48, g: 1 }), [{ nombre: 'Pan', gramos: 0, kcal: 250, p: 8, c: 48, g: 1, q: 1 }]);
 assert.equal(L.paso(1, -1), 0.75);
@@ -198,11 +199,12 @@ assert.throws(() => L.leerEstimacion({ choices: [{ message: { content: '{"nombre
   assert.equal(leer('7801610001195').codigo, undefined); // dígito mal leído: se descarta
   // respuesta real de OFF (24-11-2026), recortada
   const coca = { status: 1, product: { product_name: 'Coca-Cola', product_quantity: 350, serving_quantity: 350,
-    nutriments: { 'energy-kcal_100g': 44, proteins_100g: 0, carbohydrates_100g: 11, fat_100g: 0 } } };
+    nutriments: { 'energy-kcal_100g': 44, proteins_100g: 0, carbohydrates_100g: 11, fat_100g: 0, sugars_100g: 10.6, sodium_100g: 0.01 } } };
   const r = L.conOFF(leer('7801610001196'), coca);
   assert.equal(r.nombre, 'Coca-Cola');
-  assert.deepEqual(r.alimentos, [{ nombre: 'Coca-Cola', gramos: 350, kcal: 154, p: 0, c: 39, g: 0, q: 1 }]);
+  assert.deepEqual(r.alimentos, [{ nombre: 'Coca-Cola', gramos: 350, kcal: 154, p: 0, c: 39, g: 0, fib: 0, azu: 37, sod: 35, q: 1 }]); // sodio: g/100 g → mg
   assert.equal(r.kcal, 154);
+  assert.deepEqual([r.azu, r.sod], [37, 35]);
   const sin = (cambio) => L.conOFF(leer('7801610001196'), { ...coca, product: { ...coca.product, ...cambio } });
   assert.equal(sin({ serving_quantity: undefined, product_quantity: '160' }).alimentos[0].gramos, 160); // sin porción: el envase
   assert.equal(sin({ serving_quantity: undefined, product_quantity: 1000 }).alimentos[0].gramos, 500); // envase grande: lo que vio la IA

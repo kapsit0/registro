@@ -166,7 +166,10 @@ with sync_playwright() as p:
     fila = pg.locator("#c-lista li[data-id]", has_text="ollo")
     expect(fila.locator(".num")).not_to_have_text("…", timeout=30000)
     total = int(fila.locator(".num").inner_text().replace(".", ""))
+    expect(pg.locator("#c-micros")).to_contain_text(re.compile(r"Fibra \d+.* · Azúcar \d+.* · Sodio "))  # v33
+    print("micros:", pg.text_content("#c-micros"))
     fila.click()
+    expect(pg.locator("#micros-ed")).to_contain_text(re.compile(r"Sodio [\d.]+ mg"))
     assert pg.locator("#editar .alimentos li").count() >= 2, "no separó alimentos"
     pg.click("#editar [data-porc='0.5']")
     medio = int(pg.input_value("#editar [name=kcal]"))
