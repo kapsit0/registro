@@ -1,6 +1,6 @@
 import * as L from './logica.js';
 
-const VERSION = '44';
+const VERSION = '45';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -862,7 +862,7 @@ async function abrirEscaner() {
   try { // resolución alta: sin pedirla, el iPhone entrega 640×480 y un código chico no se lee
     [m, stream] = await Promise.all([cargarLector(), navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false })]);
   } catch (e) {
-    estado(e.name === 'NotAllowedError' ? 'Sin permiso para la cámara' : 'No se pudo abrir la cámara: ' + motivo(e));
+    estado(e.name === 'NotAllowedError' ? 'Sin permiso para la cámara: actívalo en Ajustes del iPhone → Safari → Cámara' : 'No se pudo abrir la cámara: ' + motivo(e));
     return;
   }
   const parar = () => { stream.getTracks().forEach((t) => t.stop()); video.srcObject = null; };
