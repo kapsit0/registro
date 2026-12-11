@@ -105,6 +105,19 @@ assert.equal(L.sumar([{ kcal: 650 }, { kcal: '325' }, {}], 'kcal'), 975);
   assert.deepEqual(sug.map((s) => [s.nombre, s.kcal, s.p]), [['Pollo con arroz', 445, 49], ['Huevos', 155, 13]]); // la vacía se descarta
   const cs = L.cuerpoSugerencias({ tiempo: 'Cena', obj: { kcal: 600, p: 40, c: 60, g: 20 }, frecuentes: ['Pan con palta'], evitar: ['Huevos'] });
   assert.ok(/cena.*600 kcal.*Pan con palta.*No repitas: Huevos/s.test(cs.messages[0].content[0].text));
+  // plan del día: lo que queda, repartido entre las comidas que faltan
+  const po = L.planObjetivos(m, { kcal: 500, p: 30, c: 60, g: 15 }, 0, ['Almuerzo', 'Once', 'Cena']); // queda 1.500; 35:15:25
+  assert.deepEqual(po.map((o) => [o.tiempo, o.kcal]), [['Almuerzo', 700], ['Once', 300], ['Cena', 500]]);
+  assert.deepEqual([po[0].p, po[0].c, po[0].g], [51, 65, 21]);
+  assert.equal(L.planObjetivos(m, { kcal: 1950, p: 0, c: 0, g: 0 }, 0, ['Once', 'Cena']).length, 0); // casi nada: sin plan
+  const cp = L.cuerpoPlan({ objs: po, frecuentes: ['Pan con palta'] });
+  assert.deepEqual(cp.response_format.json_schema.schema.properties.comidas.items.properties.tiempo.enum, ['Almuerzo', 'Once', 'Cena']);
+  const al = (kcal) => [{ nombre: 'x', gramos: 100, kcal, proteina: 1, carbohidratos: 1, grasa: 1 }];
+  const pl = L.leerPlan({ choices: [{ message: { content: JSON.stringify({ comidas: [
+    { tiempo: 'Almuerzo', nombre: 'Porotos', alimentos: al(650) }, { tiempo: 'Almuerzo', nombre: 'Otra', alimentos: al(1) },
+    { tiempo: 'Desayuno', nombre: 'No pedida', alimentos: al(1) }, { tiempo: 'Once', nombre: 'Vacía', alimentos: [] },
+    { tiempo: 'Cena', nombre: 'Tortilla', alimentos: al(480) }] }) } }] }, ['Almuerzo', 'Once', 'Cena']);
+  assert.deepEqual(pl.map((p) => [p.tiempo, p.nombre, p.kcal]), [['Almuerzo', 'Porotos', 650], ['Cena', 'Tortilla', 480]]);
   const pe = (dia, kg, h = 8) => ({ tipo: 'peso', kg, t: new Date(2026, 10, dia, h).toISOString() });
   const lista = L.registrosPeso([pe(30, 75), pe(1, 80), pe(20, 76, 7), pe(20, 76.4, 9), { tipo: 'comida', t: pe(2, 1).t }]);
   assert.deepEqual(lista.map((p) => p.kg), [80, 76.4, 75]); // uno por día: el último de ese día

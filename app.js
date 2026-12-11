@@ -1,6 +1,6 @@
 import * as L from './logica.js';
 
-const VERSION = '30';
+const VERSION = '31';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -164,26 +164,29 @@ function renderComida() {
   pintarAgua();
   poner($('#c-tiempos'), L.TIEMPOS.map((x) => `<button type="button" data-tiempo="${x}" aria-pressed="${x === tiempoVisto()}">${x}</button>`).join(''));
   pintarRecientes();
-  let grupo = '';
-  poner($('#c-lista'), del.length
-    ? del.map((i) => {
-        const m = L.tiempoDe(i);
-        let cab = '';
-        if (m !== grupo) { // cabecera con subtotal, como en las apps de calorías
-          grupo = m;
-          const del_m = ok.filter((x) => L.tiempoDe(x) === m);
-          cab = `<li class="grupo"><span>${m}</span><span>${L.miles(L.sumar(del_m, 'kcal'))}</span></li>`;
-        }
-        const porc = i.porcion && i.porcion !== 1 ? ` · ${L.fraccion(i.porcion)} porción` : '';
-        const sub = i.estado === 'ok' ? `P${i.p} C${i.c} G${i.g}${porc}` : i.nota || 'estimando';
-        const clase = i.estado === 'ok' ? '' : i.estado === 'error' ? 'error' : 'pendiente';
-        const src = i.mini || (typeof i.foto === 'string' ? i.foto : '');
-        const mini = src ? `<img class="miniatura" src="${esc(src)}" alt="" onerror="this.remove()">` : ''; // si no se puede mostrar, nada
-        return cab + `<li class="${clase}" data-id="${i.id}"><span class="hora">${L.hora(new Date(i.t))}</span>${mini}` +
-          `<span class="txt"><b>${esc(i.nombre || i.texto || 'Foto')}</b><small>${esc(sub)}</small></span>` +
-          `<span class="num">${i.estado === 'ok' ? L.miles(i.kcal) : '…'}</span></li>`;
-      }).join('')
-    : '<li class="vacio">Nada anotado</li>');
+  const fila = (i) => {
+    const porc = i.porcion && i.porcion !== 1 ? ` · ${L.fraccion(i.porcion)} porción` : '';
+    const sub = i.estado === 'ok' ? `P${i.p} C${i.c} G${i.g}${porc}` : i.nota || 'estimando';
+    const clase = i.estado === 'ok' ? '' : i.estado === 'error' ? 'error' : 'pendiente';
+    const src = i.mini || (typeof i.foto === 'string' ? i.foto : '');
+    const mini = src ? `<img class="miniatura" src="${esc(src)}" alt="" onerror="this.remove()">` : ''; // si no se puede mostrar, nada
+    return `<li class="${clase}" data-id="${i.id}"><span class="hora">${L.hora(new Date(i.t))}</span>${mini}` +
+      `<span class="txt"><b>${esc(i.nombre || i.texto || 'Foto')}</b><small>${esc(sub)}</small></span>` +
+      `<span class="num">${i.estado === 'ok' ? L.miles(i.kcal) : '…'}</span></li>`;
+  };
+  // plan del día (solo hoy): se muestra en las comidas que aún no tienen nada anotado
+  const planes = diaOff === 0 ? items.filter((i) => i.tipo === 'plan' && L.diaClave(new Date(i.t)) === k) : [];
+  const filaPlan = (p) => `<li class="plan" data-plan="${p.id}"><span class="hora">Plan</span>` +
+    `<span class="txt"><b>${esc(p.nombre)}</b><small>P${p.p} C${p.c} G${p.g} · toca para anotar</small></span><span class="num">${L.miles(p.kcal)}</span></li>`;
+  // por comida del día, cada una con su subtotal (como en las apps de calorías)
+  const html = L.TIEMPOS.map((t) => {
+    const suyas = del.filter((i) => L.tiempoDe(i) === t);
+    const plan = suyas.length ? [] : planes.filter((p) => p.tiempo === t);
+    if (!suyas.length && !plan.length) return '';
+    const sub = suyas.length ? L.miles(L.sumar(suyas.filter((i) => i.estado === 'ok'), 'kcal')) : '';
+    return `<li class="grupo"><span>${t}</span><span>${sub}</span></li>` + suyas.map(fila).join('') + plan.map(filaPlan).join('');
+  }).join('');
+  poner($('#c-lista'), html || '<li class="vacio">Nada anotado</li>');
 }
 
 // Agua del día que se mira: vasos de 250 ml (un registro por día). Siempre queda un vaso vacío para sumar otro.
@@ -540,7 +543,7 @@ function nuevaHora() {
 
 // ---------- eventos ----------
 document.addEventListener('click', (e) => {
-  const b = e.target.closest('button, li[data-id]');
+  const b = e.target.closest('button, li[data-id], li[data-plan]');
   if (!b) return;
   if (b.dataset.tab) { tab = b.dataset.tab; localStorage.setItem('tab', tab); render(); }
   else if (b.dataset.dia) { diaOff = Math.min(0, diaOff + Number(b.dataset.dia)); render(); }
@@ -553,6 +556,7 @@ document.addEventListener('click', (e) => {
   else if (b.dataset.vaso) ponerAgua(Number(b.dataset.vaso));
   else if (b.dataset.ejercicio) abrirEjercicio();
   else if (b.dataset.borrarPeso) borrarPeso(b.dataset.borrarPeso);
+  else if (b.dataset.plan) anotarPlan(b.dataset.plan);
   else if (b.dataset.ir) { diaOff = Number(b.dataset.ir); render(); }
   else if (b.dataset.hoy) { if (b.dataset.hoy === 'c') diaOff = 0; else semOff = 0; render(); }
   else if (b.dataset.id) abrirEditar(b.dataset.id);
@@ -819,11 +823,13 @@ async function abrirSugerencias(otras = false) {
   dlg.onclose = null;
   f.innerHTML = `<div class="titulo">Ideas para ${tv.toLowerCase()}${obj ? ` · ~${L.miles(obj.kcal)} kcal` : ''}</div>` +
     '<ul class="lista sugerencias"></ul><div class="acciones"><button value="">Cerrar</button>' +
-    (obj ? '<button type="button" data-otras="1">Otras ideas</button>' : '') + '</div>';
+    (obj ? '<button type="button" data-otras="1">Otras ideas</button>' : '') +
+    (diaOff === 0 ? `<button type="button" data-plan-dia="1">${planesDeHoy().length ? 'Quitar plan' : 'Plan del día'}</button>` : '') + '</div>';
   const ul = f.querySelector('ul');
   const lugar = (txt) => { ul.innerHTML = `<li class="vacio">${esc(txt)}</li>`; };
   f.onclick = (e) => {
     if (e.target.closest('[data-otras]')) return abrirSugerencias(true);
+    if (e.target.closest('[data-plan-dia]')) return planesDeHoy().length ? quitarPlan(dlg) : planificarDia(dlg, lugar);
     const li = e.target.closest('[data-sug]');
     if (!li || !sugeridas) return;
     dlg.close();
@@ -848,6 +854,54 @@ async function abrirSugerencias(otras = false) {
     `<small>P${s.p} C${s.c} G${s.g} · ${esc(s.alimentos.map((a) => `${a.nombre} ${a.gramos} g`).join(', '))}</small></span>` +
     `<span class="num">${L.miles(s.kcal)}</span></li>`).join('');
 }
+// ---------- plan del día (como Fitia): una opción por cada comida que falta hoy; tocarla = anotarla ----------
+const planesDeHoy = () => items.filter((i) => i.tipo === 'plan' && L.diaClave(new Date(i.t)) === L.diaClave(new Date()));
+async function planificarDia(dlg, lugar) {
+  const m = metasActuales();
+  const hoy = L.diaClave(new Date());
+  const delDia = items.filter((i) => i.estado === 'ok' && L.diaClave(new Date(i.t)) === hoy);
+  const comidas = delDia.filter((i) => i.tipo === 'comida');
+  const ahora = L.momento(new Date());
+  // las que faltan: desde la de ahora (de madrugada, el día entero), sin nada anotado; el snack no se planifica
+  const desde = ahora === 'Snack' ? 0 : L.TIEMPOS.indexOf(ahora);
+  const tiempos = L.TIEMPOS.slice(0, 4).filter((t, n) => n >= desde && !comidas.some((i) => L.tiempoDe(i) === t));
+  const objs = L.planObjetivos(m, { kcal: L.sumar(comidas, 'kcal'), p: L.sumar(comidas, 'p'), c: L.sumar(comidas, 'c'), g: L.sumar(comidas, 'g') },
+    L.sumar(delDia.filter((i) => i.tipo === 'ejercicio'), 'kcal'), tiempos);
+  if (!objs.length) return lugar('No quedan comidas por planificar hoy');
+  if (!cfg.clave) return lugar('Falta la clave de OpenRouter (Ajustes)');
+  if (!navigator.onLine) return lugar('Sin conexión');
+  lugar('Armando el plan…');
+  let lista;
+  try {
+    const frecuentes = L.recientes(items, new Date(), 12, 'comida').map((i) => i.nombre);
+    lista = L.leerPlan(await pedirIA(L.cuerpoPlan({ objs, frecuentes })), objs.map((o) => o.tiempo));
+    if (!lista.length) throw new Error('sin comidas');
+  } catch (e) {
+    return lugar(e.nota || 'No se pudo: ' + motivo(e));
+  }
+  for (const p of items.filter((i) => i.tipo === 'plan')) await borrar(p); // el plan anterior (y los de otros días) se reemplaza
+  for (const p of lista) await guardar({ id: `plan-${hoy}-${p.tiempo}`, tipo: 'plan', t: new Date().toISOString(), ...p });
+  dlg.close();
+  render();
+  aviso(`Plan listo: ${lista.length} ${lista.length === 1 ? 'comida' : 'comidas'} · ${L.miles(L.sumar(lista, 'kcal'))} kcal`, 4000);
+}
+async function quitarPlan(dlg) {
+  const quitados = planesDeHoy();
+  for (const p of quitados) await borrar(p);
+  dlg.close();
+  render();
+  aviso('Plan quitado', 4000, ['Deshacer', async () => { for (const p of quitados) await guardar(p); render(); }]);
+}
+async function anotarPlan(id) {
+  const p = items.find((i) => i.id === id);
+  if (!p) return;
+  const it = copiaDe(p, nuevaHora(), p.tiempo);
+  await borrar(p);
+  await guardar(it);
+  render();
+  aviso(`${it.nombre} · ${L.miles(it.kcal)} kcal`, 4000, ['Deshacer', async () => { await borrar(it); await guardar(p); render(); }]);
+}
+
 async function anotarSugerencia(s) {
   const t = nuevaHora();
   const it = { id: crypto.randomUUID(), tipo: 'comida', t, tiempo: tiempoNuevo(t), estado: 'ok', nota: '', nombre: s.nombre,
@@ -1188,7 +1242,7 @@ $('#restaurar').addEventListener('change', async (e) => {
   const ids = new Set(items.map((i) => i.id));
   let n = 0;
   for (const it of lista) {
-    if (!it || typeof it.id !== 'string' || !['comida', 'gasto', 'peso', 'agua', 'ejercicio'].includes(it.tipo) || isNaN(new Date(it.t))) continue;
+    if (!it || typeof it.id !== 'string' || !['comida', 'gasto', 'peso', 'agua', 'ejercicio', 'plan'].includes(it.tipo) || isNaN(new Date(it.t))) continue;
     if (ids.has(it.id)) continue; // lo que ya está en el teléfono manda
     if (it.tipo === 'comida' && it.estado !== 'ok') it.estado = 'error'; // sin foto no se puede estimar sola
     await guardar(it);

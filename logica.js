@@ -133,6 +133,46 @@ export function cuerpoSugerencias({ tiempo, obj, frecuentes = [], evitar = [] })
     max_tokens: 4096,
   };
 }
+// Plan del día: lo que queda repartido entre las comidas que faltan (según REPARTO), una opción para cada una.
+export function planObjetivos(m, comido, quemadas, tiempos) {
+  const queda = { kcal: m.kcal + quemadas - comido.kcal, p: m.p - comido.p, c: m.c - comido.c, g: m.g - comido.g };
+  const total = tiempos.reduce((s, t) => s + REPARTO[t], 0);
+  return tiempos.map((t) => {
+    const f = REPARTO[t] / total;
+    const kcal = Math.round((queda.kcal * f) / 10) * 10;
+    return kcal >= 80 && { tiempo: t, kcal, p: Math.max(0, Math.round(queda.p * f)), c: Math.max(0, Math.round(queda.c * f)), g: Math.max(0, Math.round(queda.g * f)) };
+  }).filter(Boolean);
+}
+export function cuerpoPlan({ objs, frecuentes = [] }) {
+  const texto = 'Arma un plan de comidas para hoy en Chile, una opción para cada comida: ' +
+    objs.map((o) => `${o.tiempo} ~${o.kcal} kcal (P ${o.p} g, C ${o.c} g, G ${o.g} g)`).join('; ') + '. ' +
+    'Cada una cerca de sus kcal sin pasarse, distintas entre sí, simples y comunes en Chile. ' +
+    (frecuentes.length ? `Usa de preferencia cosas que suele comer: ${frecuentes.join(', ')}. ` : '') +
+    'tiempo: el nombre de la comida tal cual. nombre: el plato, máximo 4 palabras en español. alimentos: cada alimento con su ' +
+    'nombre corto, gramos (o ml), y kcal y gramos de proteína, carbohidratos y grasa para esa cantidad. Cifras enteras.';
+  return {
+    models: MODELOS,
+    messages: [{ role: 'user', content: [{ type: 'text', text: texto }] }],
+    response_format: { type: 'json_schema', json_schema: { name: 'plan', strict: true, schema: {
+      type: 'object',
+      properties: { comidas: { type: 'array', items: { type: 'object', properties: {
+        tiempo: { type: 'string', enum: objs.map((o) => o.tiempo) }, nombre: { type: 'string' }, alimentos: { type: 'array', items: ALIMENTO },
+      }, required: ['tiempo', 'nombre', 'alimentos'] } } },
+      required: ['comidas'],
+    } } },
+    reasoning: { effort: 'low' },
+    max_tokens: 4096,
+  };
+}
+// Una por comida pedida (la primera si repite); las que no sirven se descartan.
+export function leerPlan(respuesta, tiempos) {
+  const vistos = new Set();
+  return (jsonDe(respuesta).comidas || []).flatMap((o) => {
+    if (!tiempos.includes(o.tiempo) || vistos.has(o.tiempo)) return [];
+    try { const p = plato(o); vistos.add(o.tiempo); return [{ tiempo: o.tiempo, ...p }]; } catch { return []; }
+  });
+}
+
 export function leerSugerencias(respuesta) {
   const lista = (jsonDe(respuesta).opciones || []).flatMap((o) => { try { return [plato(o)]; } catch { return []; } });
   if (!lista.length) throw new Error('sin opciones');
