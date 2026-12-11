@@ -70,6 +70,7 @@ header { display: flex; gap: 8px; align-items: center; }
 @keyframes destello { from { background: color-mix(in srgb, var(--acento) 22%, transparent); } }
 .lista li.nuevo { animation: destello 1.4s ease-out; } /* dónde quedó lo recién anotado */
 @media (prefers-reduced-motion: reduce) { .lista li.nuevo { animation: none; } }
+.novedades { margin: 0; padding-left: 18px; display: grid; gap: 8px; font-size: 15px; }
 .respuesta { margin: 0; font-size: 15px; line-height: 1.4; white-space: pre-wrap; -webkit-user-select: text; user-select: text; }
 .par { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
 .fecha.centro { justify-content: center; }
@@ -287,6 +288,22 @@ dialog .gramos input { width: 62px; height: 38px; padding: 0 8px; border-radius:
 </section>
 
 <dialog id="editar"><form method="dialog" tabindex="-1" autofocus></form></dialog>
+
+<dialog id="novedades">
+  <form method="dialog" tabindex="-1" autofocus>
+    <div class="titulo">Novedades</div>
+    <ul class="novedades">
+      <li>Desayuno · Almuerzo · Once · Cena · Snack, y «Desayuno de ayer» para copiarlo entero</li>
+      <li>Código de barras en vivo, junto a la cámara</li>
+      <li>Objetivo con kcal, proteína, carbos y grasa (Ajustes)</li>
+      <li>«¿Qué como?»: ideas, plan del día y preguntas a la IA</li>
+      <li>Progreso: peso, racha, semana y resumen</li>
+      <li>Agua, ejercicio, fibra/azúcar/sodio, ★ favoritos y «300» = kcal rápidas</li>
+      <li>Porciones con ⅓, gramos o la olla dividida entre varios</li>
+    </ul>
+    <div class="acciones"><button value="objetivo" id="nov-objetivo">Definir objetivo</button><button value="" class="primario">Listo</button></div>
+  </form>
+</dialog>
 
 <dialog id="escaner">
   <form method="dialog" tabindex="-1" autofocus>

@@ -1,6 +1,6 @@
 import * as L from './logica.js';
 
-const VERSION = '35';
+const VERSION = '36';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -1384,3 +1384,15 @@ for (const it of items.filter((i) => i.estado === 'preparando')) { // la app se 
 espejoAjustes(); // ya con el peso: la meta del recordatorio
 render();
 procesarCola();
+// novedades una vez, al pasar desde antes de la v35 con datos (quien recién empieza no tiene nada «nuevo» que ver)
+try {
+  const visto = localStorage.getItem('novedades');
+  if (visto !== VERSION) {
+    if (items.length && Number(visto || 0) < 35) {
+      $('#nov-objetivo').hidden = !!metasActuales();
+      $('#novedades').onclose = () => { if ($('#novedades').returnValue === 'objetivo') $('#abrir-ajustes').click(); };
+      $('#novedades').showModal();
+    }
+    localStorage.setItem('novedades', VERSION);
+  }
+} catch {}
