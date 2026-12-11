@@ -115,6 +115,13 @@ assert.equal(L.sumar([{ kcal: 650 }, { kcal: '325' }, {}], 'kcal'), 975);
   assert.equal(cq.messages[1].content, `Mis datos: ${ctx}\n\nPregunta: ¿pizza?`);
   assert.equal(L.leerRespuesta({ choices: [{ message: { content: '  Sí, te alcanza.  ' } }] }), 'Sí, te alcanza.');
   assert.throws(() => L.leerRespuesta({ choices: [{ message: { content: '' } }] }));
+  // resumen semanal
+  const sem = L.porDia([{ tipo: 'comida', estado: 'ok', kcal: 1800, p: 90, c: 200, g: 60, t: new Date(2026, 11, 11, 13).toISOString() },
+    { tipo: 'ejercicio', estado: 'ok', kcal: 300, t: new Date(2026, 11, 10, 7).toISOString() }], new Date(2026, 11, 11, 20), 7);
+  const cs7 = L.contextoSemana({ dias: sem, m, cambio: { kg: -0.8, dias: 7 }, racha: 1, kg: 74.6, pesoMeta: 70 });
+  assert.ok(cs7.startsWith('meta diaria 2000 kcal (P 140 g, C 200 g, G 60 g); últimos 7 días: sáb 5: sin anotar;'), cs7);
+  assert.ok(cs7.includes('jue 10: sin anotar, ejercicio 300 kcal; vie 11: 1800 kcal (P 90, C 200, G 60); promedio de los días anotados 1800 kcal'), cs7);
+  assert.ok(cs7.endsWith('racha actual 1 días; peso 74.6 kg (-0.8 kg en 7 días), meta 70 kg'), cs7);
   // plan del día: lo que queda, repartido entre las comidas que faltan
   const po = L.planObjetivos(m, { kcal: 500, p: 30, c: 60, g: 15 }, 0, ['Almuerzo', 'Once', 'Cena']); // queda 1.500; 35:15:25
   assert.deepEqual(po.map((o) => [o.tiempo, o.kcal]), [['Almuerzo', 700], ['Once', 300], ['Cena', 500]]);

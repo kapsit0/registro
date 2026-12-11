@@ -380,6 +380,7 @@ with sync_playwright() as p:
     n0 = pg.locator("#c-lista li[data-id]").count(); k0 = int(pg.text_content("#c-kcal").replace(".", ""))
     pg.fill("#c-texto", "300"); pg.press("#c-texto", "Enter")
     expect(pg.locator("#c-lista li[data-id]")).to_have_count(n0 + 1)
+    expect(pg.locator("#c-lista li.nuevo")).to_contain_text("Calorías rápidas")  # v34: destello en lo recién anotado
     expect(pg.locator("#c-kcal")).to_have_text(f"{k0 + 300:,}".replace(",", "."))
     expect(pg.locator("#c-recientes button", has_text="rápidas")).to_have_count(0)
     pg.click("#aviso button"); expect(pg.locator("#c-lista li[data-id]")).to_have_count(n0)
@@ -464,6 +465,16 @@ with sync_playwright() as p:
     pg.screenshot(path=OUT / "v32-nutricionista.png")
     pg.click("#editar button[value='']")
     print("v32: nutricionista ok")
+    # v34: resumen de la semana (IA real), guardado del día: al volver se ve sin preguntar
+    pg.click("[data-tab=progreso]"); pg.click("#p-resumen")
+    resumen = pg.locator("#p-resumen-txt")
+    expect(resumen).not_to_have_text(re.compile(r"^(Pensando…)?$"), timeout=45000)
+    texto = resumen.inner_text()
+    assert len(texto) > 30 and not texto.startswith(("No se pudo", "error")), texto
+    print("resumen:", texto)
+    pg.reload(); expect(resumen).to_have_text(texto)
+    pg.click("[data-tab=comida]")
+    print("v34: resumen semanal ok")
     pg.locator("#c-lista li[data-id]", has_text="ogurt").click()
     pg.fill("#editar [name=t]", (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%dT08:00"))
     pg.click("#editar button[value=guardar]")

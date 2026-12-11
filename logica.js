@@ -174,6 +174,20 @@ export function contexto({ m, comidas, quemadas = 0, promedio = 0, kg = 0, pesoM
   ].filter(Boolean).join('; ');
 }
 
+// Resumen semanal: los 7 días en una línea para el nutricionista.
+export const PREGUNTA_SEMANA = 'Hazme un resumen de mi última semana: qué hice bien, qué puedo mejorar y un consejo concreto para los próximos días.';
+export function contextoSemana({ dias, m, cambio, racha: r = 0, kg = 0, pesoMeta = 0 }) {
+  const con = dias.filter((x) => x.n);
+  const dia = (x) => `${diaCorto(x.dia)}: ${x.n ? `${x.kcal} kcal (P ${x.p}, C ${x.c}, G ${x.g})` : 'sin anotar'}${x.ej ? `, ejercicio ${x.ej} kcal` : ''}`;
+  return [
+    m ? `meta diaria ${m.kcal} kcal (P ${m.p} g, C ${m.c} g, G ${m.g} g)` : 'sin meta definida',
+    `últimos 7 días: ${dias.map(dia).join('; ')}`,
+    con.length ? `promedio de los días anotados ${Math.round(sumar(con, 'kcal') / con.length)} kcal` : '',
+    `racha actual ${r} días`,
+    kg ? `peso ${kg} kg${cambio ? ` (${cambio.kg > 0 ? '+' : ''}${cambio.kg} kg en ${cambio.dias} días)` : ''}${pesoMeta ? `, meta ${pesoMeta} kg` : ''}` : '',
+  ].filter(Boolean).join('; ');
+}
+
 // Plan del día: lo que queda repartido entre las comidas que faltan (según REPARTO), una opción para cada una.
 export function planObjetivos(m, comido, quemadas, tiempos) {
   const queda = { kcal: m.kcal + quemadas - comido.kcal, p: m.p - comido.p, c: m.c - comido.c, g: m.g - comido.g };

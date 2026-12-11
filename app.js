@@ -1,6 +1,6 @@
 import * as L from './logica.js';
 
-const VERSION = '33';
+const VERSION = '34';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -44,8 +44,9 @@ async function tx(modo, f) {
 let items = [];
 // try: el contador del recordatorio nunca debe impedir que se guarde un registro
 const marcarCambio = () => { try { localStorage.setItem('cambios', (Number(localStorage.getItem('cambios')) || 0) + 1); } catch {} };
+let nuevo = null; // id de lo recién anotado: destella en el próximo render
 async function guardar(it) {
-  if (!items.includes(it)) items.push(it);
+  if (!items.includes(it)) { items.push(it); nuevo = it.id; }
   marcarCambio();
   try { await tx('readwrite', (s) => s.put(it)); } catch (e) { aviso('No se pudo guardar: ' + motivo(e), 8000); }
 }
@@ -93,6 +94,10 @@ function render() {
   renderGasto();
   if (tab === 'progreso') renderProgreso();
   pintarGuardado();
+  if (nuevo) {
+    document.querySelector(`li[data-id="${CSS.escape(nuevo)}"]`)?.classList.add('nuevo');
+    nuevo = null;
+  }
 }
 
 function diaVisto() {
@@ -316,6 +321,13 @@ function renderProgreso() {
   $('#p-proyeccion').textContent = ritmo != null && ult ? `Si sigues así: ~${L.kg1(ult.kg + ritmo * 5)} kg en 5 semanas` +
     (hacia?.semanas ? ` · meta en ~${hacia.semanas} ${hacia.semanas === 1 ? 'semana' : 'semanas'}` : '') : '';
   poner($('#p-semana'), graficoSemana(dias, m?.kcal || 0));
+  if (!resumiendo) { // el de hoy queda guardado: reabrir no vuelve a preguntar
+    let res = null;
+    try { res = JSON.parse(localStorage.getItem('resumen') || 'null'); } catch {}
+    const hoy = res && res.dia === L.diaClave(new Date());
+    $('#p-resumen-txt').hidden = !hoy;
+    if (hoy) $('#p-resumen-txt').textContent = res.texto;
+  }
   $('#p-promedio').textContent = con.length
     ? `Promedio P ${prom('p')} · C ${prom('c')} · G ${prom('g')} g · ${con.length} de 7 días anotados` : 'Sin comidas en los últimos 7 días';
 }
@@ -388,6 +400,30 @@ async function borrarPeso(id) {
   render();
   aviso(`${L.kg1(it.kg)} kg borrado`, 5000, ['Deshacer', async () => { await guardar(it); espejoAjustes(); render(); }]);
 }
+
+// resumen de la semana con IA (qué hizo bien, qué mejorar, un consejo)
+let resumiendo = false;
+$('#p-resumen').addEventListener('click', async () => {
+  const el = $('#p-resumen-txt');
+  el.hidden = false;
+  if (!cfg.clave) { el.textContent = 'Falta la clave de OpenRouter (Ajustes)'; return; }
+  if (!navigator.onLine) { el.textContent = 'Sin conexión'; return; }
+  if (resumiendo) return;
+  resumiendo = true;
+  el.textContent = 'Pensando…';
+  const lista = L.registrosPeso(items);
+  const ctx = L.contextoSemana({ dias: L.porDia(items, new Date(), 7), m: metasActuales(), cambio: L.cambioPeso(lista, 7),
+    racha: L.racha(items), kg: lista[lista.length - 1]?.kg || 0, pesoMeta: cfg.perfil?.pesoMeta || 0 });
+  try {
+    const texto = L.leerRespuesta(await pedirIA(L.cuerpoPregunta({ pregunta: L.PREGUNTA_SEMANA, contexto: ctx })));
+    el.textContent = texto;
+    try { localStorage.setItem('resumen', JSON.stringify({ dia: L.diaClave(new Date()), texto })); } catch {}
+  } catch (e) {
+    el.textContent = e.nota || 'No se pudo: ' + motivo(e);
+  } finally {
+    resumiendo = false;
+  }
+});
 
 // un peso por día: anotar de nuevo hoy corrige el de hoy
 async function anotarPeso(kg) {
