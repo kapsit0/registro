@@ -171,6 +171,8 @@ dialog label input, dialog label select { color: var(--tinta); font-size: 17px; 
 .paso { display: flex; align-items: center; gap: 2px; }
 .paso button { font-size: 20px; padding: 0; width: 38px; }
 .paso b { min-width: 30px; text-align: center; font-variant-numeric: tabular-nums; }
+dialog .dividir { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+dialog .dividir input { width: 62px; height: 38px; padding: 0 8px; border-radius: 10px; text-align: center; font-size: 16px; }
 dialog .gramos { display: flex; align-items: center; gap: 4px; flex: none; font-size: 14px; }
 dialog .gramos input { width: 62px; height: 38px; padding: 0 8px; border-radius: 10px; text-align: right; font-size: 16px; } /* 16 px: con menos, el iPhone hace zoom */
 .dos { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 8px; }
@@ -293,7 +295,9 @@ dialog .gramos input { width: 62px; height: 38px; padding: 0 8px; border-radius:
     <div class="par"><label>Altura (cm)<input name="altura" inputmode="numeric" autocomplete="off"></label>
       <label>Peso (kg)<input name="peso" inputmode="decimal" autocomplete="off"></label></div>
     <label>Actividad<select name="actividad"></select></label>
-    <label>Ritmo<select name="ritmo"></select></label>
+    <div class="par"><label>Ritmo<select name="ritmo"></select></label>
+      <label>Peso meta (kg)<input name="pesoMeta" inputmode="decimal" autocomplete="off" placeholder="opcional"></label></div>
+    <label>Dieta<select name="dieta"></select></label>
     <label>Meta diaria (kcal)<input name="meta" inputmode="numeric" placeholder="automática"></label>
     <div class="pie" id="meta-calc"></div>
     <div class="titulo">Gastos y datos</div>

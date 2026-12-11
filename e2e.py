@@ -195,6 +195,16 @@ with sync_playwright() as p:
     expect(fila).to_contain_text("⅓ porción")
     assert int(fila.locator(".num").inner_text().replace(".", "")) == tercio
     print(f"gramos: {g0} → {g0 * 2} g, ⅓ del plato = {tercio} kcal")
+    # v30: olla para 6 → 1/6 de lo estimado (la mitad de ⅓), sin IA
+    fila.click()
+    pg.fill("#editar [name=div]", "6")
+    sexto = int(pg.input_value("#editar [name=kcal]"))
+    assert abs(sexto - tercio / 2) <= 1, (tercio, sexto)
+    pg.press("#editar [name=div]", "Enter")
+    expect(fila).to_contain_text("1/6 porción")
+    fila.click(); expect(pg.locator("#editar [name=div]")).to_have_value("6")
+    pg.click("#editar [data-porc='0.3333333333333333']"); expect(pg.locator("#editar [name=div]")).to_have_value("")
+    pg.click("#editar button[value=guardar]"); expect(fila).to_contain_text("⅓ porción")
 
     # v25: código de barras leído en el teléfono → Open Food Facts directo (sin IA); repetido = al tiro y sin internet
     n0 = pg.locator("#c-lista li[data-id]").count()
@@ -307,7 +317,7 @@ with sync_playwright() as p:
     # v26: objetivo desde el perfil (Mifflin-St Jeor): sin meta escrita, automática; macros en barras; el peso queda anotado
     pg.click("#abrir-ajustes")
     pg.select_option("#ajustes [name=sexo]", "h"); pg.fill("#ajustes [name=edad]", "25"); pg.fill("#ajustes [name=altura]", "175")
-    pg.fill("#ajustes [name=peso]", "75"); pg.select_option("#ajustes [name=actividad]", "1.375"); pg.fill("#ajustes [name=meta]", "")
+    pg.fill("#ajustes [name=peso]", "75"); pg.select_option("#ajustes [name=actividad]", "1.375"); pg.fill("#ajustes [name=meta]", ""); pg.fill("#ajustes [name=pesoMeta]", "70")
     expect(pg.locator("#meta-calc")).to_have_text("2.370 kcal · P 135 · C 298 · G 71 g · gastas ~2.370")
     pg.select_option("#ajustes [name=ritmo]", "-0.5")
     expect(pg.locator("#meta-calc")).to_contain_text("1.820 kcal")
@@ -330,12 +340,12 @@ with sync_playwright() as p:
       for (const [d, kg] of [[20, 77.2], [10, 76.1]]) t.objectStore('items').put({ id: 'peso-' + d, tipo: 'peso', kg, t: new Date(Date.now() - d * 864e5).toISOString() });
       t.oncomplete = ok; }; })""")  # días pasados: no hay cómo anotarlos desde la app
     pg.reload()
-    expect(pg.locator("#p-cambio")).to_have_text("−2,2 kg en 20 días")
+    expect(pg.locator("#p-cambio")).to_have_text("−2,2 kg en 20 días · faltan 5,0 kg")
     expect(pg.locator("#p-grafico circle")).to_have_count(3)
     pg.fill("#p-kg", "74,6"); pg.press("#p-kg", "Enter")
     expect(pg.locator("#p-peso")).to_contain_text("74,6")
     expect(pg.locator("#p-grafico circle")).to_have_count(3)  # corrigió el de hoy
-    expect(pg.locator("#p-cambio")).to_have_text("−2,6 kg en 20 días")
+    expect(pg.locator("#p-cambio")).to_have_text("−2,6 kg en 20 días · faltan 4,6 kg"); expect(pg.locator("#p-grafico .meta")).to_have_count(1)
     expect(pg.locator("#p-stats")).to_contain_text(re.compile(r"Racha\s*[12] día"))
     assert pg.locator("#p-semana .columna").count() >= 1
     expect(pg.locator("#p-semana .meta")).to_have_count(1)

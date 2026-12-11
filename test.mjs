@@ -59,6 +59,15 @@ assert.equal(L.sumar([{ kcal: 650 }, { kcal: '325' }, {}], 'kcal'), 975);
   assert.equal(L.metas({}, 75), null);
   assert.deepEqual(L.metas(null, 0, 2000), { kcal: 2000, p: 100, c: 249, g: 67, tdee: 0 }); // solo manual: 20/50/30
   assert.ok(L.metas(h, 120).p <= (0.35 * L.metas(h, 120).kcal) / 4 + 1); // proteína con tope
+  assert.deepEqual(L.metas({ ...h, dieta: 'proteica' }, 75), { kcal: 2370, p: 165, c: 279, g: 66, tdee: 2370 }); // 2,2 g/kg, 25 % grasa
+  assert.deepEqual(L.metas({ ...h, dieta: 'baja-carbo' }, 75), { kcal: 2370, p: 150, c: 206, g: 105, tdee: 2370 }); // 40 % grasa
+  assert.deepEqual(L.metas({ ...h, dieta: 'otra' }, 75), L.metas(h, 75)); // desconocida: equilibrada
+  // peso meta
+  assert.deepEqual(L.haciaMeta(74.6, 70, -0.5), { falta: -4.6, semanas: 10 });
+  assert.deepEqual(L.haciaMeta(74.6, 70, 0.2), { falta: -4.6, semanas: null }); // subiendo: así no llega
+  assert.deepEqual(L.haciaMeta(70.2, 70, -0.5), { falta: 0, semanas: 0 }); // ya está
+  assert.deepEqual(L.haciaMeta(60, 65, 0.25), { falta: 5, semanas: 20 });
+  assert.equal(L.haciaMeta(74, 0, -0.5), null);
 }
 { // progreso: racha, días, pesos, ritmo
   const c = (dia, kcal = 500, estado = 'ok') => ({ tipo: 'comida', estado, kcal, p: 10, c: 50, g: 20, t: new Date(2026, 11, dia, 13).toISOString() });
@@ -125,6 +134,7 @@ assert.equal(L.paso(0, -1), 0);
 assert.equal(L.paso(4, 1), 4);
 assert.equal(L.paso(1.2, 1), 1.5); // fuera de la lista: al siguiente
 assert.deepEqual([0, 0.25, 0.5, 1, 1.5, 2.75, 1.2, 1 / 3, 2 / 3, 5 / 6].map(L.fraccion), ['0', '¼', '½', '1', '1½', '2¾', '1,2', '⅓', '⅔', '0,83']);
+assert.deepEqual([1 / 6, 1 / 8, 0.2].map(L.fraccion), ['1/6', '1/8', '1/5']);
 {
   const c = (nombre, dia, estado = 'ok') => ({ tipo: 'comida', estado, nombre, t: new Date(2026, 10, dia, 13).toISOString() });
   const lista = [c('Pan con palta', 20), c('pan con palta ', 22), c('Yogurt', 23), c('Pastel', 1), c('Foto', 23, 'error'),

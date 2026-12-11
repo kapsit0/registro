@@ -188,6 +188,7 @@ export function fraccion(x) {
   const ent = Math.floor(x);
   const fr = { 0.25: '¼', 0.33: '⅓', 0.5: '½', 0.67: '⅔', 0.75: '¾' }[Math.round((x - ent) * 100) / 100];
   if (fr) return (ent || '') + fr;
+  if (x > 0 && x < 1 && Math.abs(1 / x - Math.round(1 / x)) < 0.01) return `1/${Math.round(1 / x)}`; // olla dividida entre N
   return String(Math.round(x * 100) / 100).replace('.', ','); // desde gramos escritos: 0,83
 }
 
@@ -250,8 +251,12 @@ export function describir(it) {
 // Sin perfil ni manual: null (sin metas). Sin perfil pero con manual: reparto 20/50/30.
 export const ACTIVIDAD = [[1.2, 'Sedentaria'], [1.375, 'Ligera · 1–3 días'], [1.55, 'Moderada · 3–5 días'], [1.725, 'Alta · 6–7 días'], [1.9, 'Muy alta']];
 export const RITMOS = [[-0.75, 'Bajar ¾ kg/sem'], [-0.5, 'Bajar ½ kg/sem'], [-0.25, 'Bajar ¼ kg/sem'], [0, 'Mantener'], [0.25, 'Subir ¼ kg/sem'], [0.5, 'Subir ½ kg/sem']];
+// Tipo de dieta: [proteína g/kg, fracción de grasa, tope de proteína como fracción de las kcal]
+export const DIETAS = [['equilibrada', 'Equilibrada'], ['proteica', 'Alta en proteína'], ['baja-carbo', 'Baja en carbohidratos']];
+const REPARTO_DIETA = { equilibrada: [1.8, 0.27, 0.35], proteica: [2.2, 0.25, 0.4], 'baja-carbo': [2.0, 0.4, 0.35] };
 export function metas(perfil, kg, manual = 0) {
-  const { sexo, edad, altura, actividad = 1.375, ritmo = 0 } = perfil || {};
+  const { sexo, edad, altura, actividad = 1.375, ritmo = 0, dieta } = perfil || {};
+  const [pkg, fg, tope] = REPARTO_DIETA[dieta] || REPARTO_DIETA.equilibrada;
   const completo = (sexo === 'h' || sexo === 'm') && edad > 0 && altura > 0 && kg > 0;
   if (!completo && !(manual > 0)) return null;
   let tdee = 0;
@@ -260,8 +265,8 @@ export function metas(perfil, kg, manual = 0) {
     tdee = Math.round((10 * kg + 6.25 * altura - 5 * edad + (sexo === 'h' ? 5 : -161)) * actividad);
     if (!(manual > 0)) kcal = Math.round(Math.max(sexo === 'h' ? 1500 : 1200, tdee + (ritmo * 7700) / 7) / 10) * 10;
   }
-  const p = Math.round(completo ? Math.min(1.8 * kg, (0.35 * kcal) / 4) : (0.2 * kcal) / 4);
-  const g = Math.round(((completo ? 0.27 : 0.3) * kcal) / 9);
+  const p = Math.round(completo ? Math.min(pkg * kg, (tope * kcal) / 4) : (0.2 * kcal) / 4);
+  const g = Math.round(((completo ? fg : 0.3) * kcal) / 9);
   return { kcal, p, c: Math.max(0, Math.round((kcal - 4 * p - 9 * g) / 4)), g, tdee };
 }
 
@@ -310,6 +315,15 @@ export function cambioPeso(lista, dias = 30) {
   const desde = masDias(new Date(ult.t), -dias).toISOString();
   const ini = lista.find((p) => p.t >= desde && p !== ult) || lista[lista.length - 2];
   return { kg: Math.round((ult.kg - ini.kg) * 10) / 10, dias: Math.max(1, Math.round((new Date(ult.t) - new Date(ini.t)) / 864e5)) };
+}
+
+// Peso meta: cuánto falta y, al ritmo actual (kg/sem), en cuántas semanas se llega. null sin meta.
+export function haciaMeta(kg, meta, ritmo) {
+  if (!(meta > 0) || !(kg > 0)) return null;
+  const falta = Math.round((meta - kg) * 10) / 10; // negativo = bajar
+  if (Math.abs(falta) < 0.3) return { falta: 0, semanas: 0 };
+  const semanas = ritmo && Math.sign(ritmo) === Math.sign(falta) ? Math.ceil(falta / ritmo) : null; // en sentido contrario: nunca
+  return { falta, semanas };
 }
 
 // «Si todos los días fueran como estos»: kg por semana según el promedio comido y lo que se gasta (7.700 kcal ≈ 1 kg).

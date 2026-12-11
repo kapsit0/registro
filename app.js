@@ -1,6 +1,6 @@
 import * as L from './logica.js';
 
-const VERSION = '29';
+const VERSION = '30';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -279,17 +279,20 @@ function renderProgreso() {
   const lista = L.registrosPeso(items);
   const ult = lista[lista.length - 1];
   $('#p-peso').innerHTML = ult ? `${L.kg1(ult.kg)} <small>kg</small>` : '— <small>kg</small>';
-  const cambio = L.cambioPeso(lista, 30);
-  $('#p-cambio').textContent = !ult ? 'Anota tu peso para ver cómo avanzas'
-    : cambio ? `${cambio.kg > 0 ? '+' : cambio.kg < 0 ? '−' : ''}${L.kg1(Math.abs(cambio.kg))} kg en ${cambio.dias} ${cambio.dias === 1 ? 'día' : 'días'}`
-    : L.etiquetaDia(new Date(ult.t), new Date());
-  poner($('#p-grafico'), lista.length > 1 ? graficoPeso(lista) : '');
-  $('#p-grafico').toggleAttribute('hidden', lista.length < 2); // SVG no tiene .hidden
   const dias = L.porDia(items, new Date(), 7);
   const con = dias.filter((x) => x.n);
   const prom = (k) => (con.length ? Math.round(L.sumar(con, k) / con.length) : 0);
   const m = metasActuales();
   const ritmo = con.length >= 3 ? L.ritmoCalorias(prom('kcal') - prom('ej'), m?.tdee) : null; // con 1–2 días engaña; el ejercicio resta
+  const pesoMeta = cfg.perfil?.pesoMeta || 0;
+  const hacia = L.haciaMeta(ult?.kg, pesoMeta, ritmo);
+  const cambio = L.cambioPeso(lista, 30);
+  $('#p-cambio').textContent = !ult ? 'Anota tu peso para ver cómo avanzas'
+    : (cambio ? `${cambio.kg > 0 ? '+' : cambio.kg < 0 ? '−' : ''}${L.kg1(Math.abs(cambio.kg))} kg en ${cambio.dias} ${cambio.dias === 1 ? 'día' : 'días'}`
+      : L.etiquetaDia(new Date(ult.t), new Date())) +
+      (hacia ? (hacia.falta ? ` · faltan ${L.kg1(Math.abs(hacia.falta))} kg` : ' · meta alcanzada') : '');
+  poner($('#p-grafico'), lista.length > 1 ? graficoPeso(lista, pesoMeta) : '');
+  $('#p-grafico').toggleAttribute('hidden', lista.length < 2); // SVG no tiene .hidden
   const r = L.racha(items);
   poner($('#p-stats'), [
     ['Racha', `<b>${r}</b> ${r === 1 ? 'día' : 'días'}`],
@@ -297,20 +300,24 @@ function renderProgreso() {
     ['A este ritmo', ritmo == null ? '—' : `<b>${ritmo > 0 ? '+' : ritmo < 0 ? '−' : ''}${L.kg1(Math.abs(ritmo))}</b>&nbsp;kg/sem`],
   ].map(([t, v]) => `<div><span>${t}</span>${v}</div>`).join(''));
   // como el «si todos los días fueran como estos» de MyFitnessPal
-  $('#p-proyeccion').textContent = ritmo != null && ult ? `Si sigues así: ~${L.kg1(ult.kg + ritmo * 5)} kg en 5 semanas` : '';
+  $('#p-proyeccion').textContent = ritmo != null && ult ? `Si sigues así: ~${L.kg1(ult.kg + ritmo * 5)} kg en 5 semanas` +
+    (hacia?.semanas ? ` · meta en ~${hacia.semanas} ${hacia.semanas === 1 ? 'semana' : 'semanas'}` : '') : '';
   poner($('#p-semana'), graficoSemana(dias, m?.kcal || 0));
   $('#p-promedio').textContent = con.length
     ? `Promedio P ${prom('p')} · C ${prom('c')} · G ${prom('g')} g · ${con.length} de 7 días anotados` : 'Sin comidas en los últimos 7 días';
 }
 
 // línea de peso (hasta 90 días), escala ajustada, tocar = ver ese registro
-function graficoPeso(lista) {
+function graficoPeso(lista, meta = 0) {
   const H = 150, x0 = 30, x1 = ANCHO - 8, y0 = 8, y1 = H - 22;
   const fin = Date.now();
   let vis = lista.filter((p) => new Date(p.t) >= fin - 90 * 864e5);
   if (vis.length < 2) vis = lista.slice(-2);
   const t0 = Math.min(new Date(vis[0].t), fin - 7 * 864e5);
   const kgs = vis.map((p) => p.kg);
+  // la meta entra en la escala solo si está cerca (si no, aplastaría la línea)
+  const conMeta = meta > 0 && meta >= Math.min(...kgs) - 6 && meta <= Math.max(...kgs) + 6;
+  if (conMeta) kgs.push(meta);
   let lo = Math.floor(Math.min(...kgs) - 0.5);
   let hi = Math.ceil(Math.max(...kgs) + 0.5);
   if (hi - lo < 2) { lo--; hi++; }
@@ -321,7 +328,8 @@ function graficoPeso(lista) {
   const linea = `<polyline class="linea" points="${puntosPeso.map(([a, b]) => `${a.toFixed(1)},${b.toFixed(1)}`).join(' ')}"/>`;
   const marcas = (vis.length <= 31 ? puntosPeso : puntosPeso.slice(-1)).map(([a, b]) => `<circle class="punto" cx="${a.toFixed(1)}" cy="${b.toFixed(1)}" r="4"/>`).join('');
   const ejes = `<text x="${x0}" y="${H - 4}">${L.etiquetaDia(new Date(t0), new Date())}</text><text x="${x1}" y="${H - 4}" text-anchor="end">Hoy</text>`;
-  return grilla + linea + marcas + ejes;
+  const lineaMeta = conMeta ? `<line class="meta" x1="${x0}" x2="${x1}" y1="${y(meta)}" y2="${y(meta)}"/><text x="${x1}" y="${y(meta) - 4}" text-anchor="end">meta ${L.kg1(meta)}</text>` : '';
+  return grilla + lineaMeta + linea + marcas + ejes;
 }
 
 // columnas de kcal de los últimos 7 días (hoy a la derecha), línea punteada = meta
@@ -913,6 +921,8 @@ function abrirEditar(id) {
          ${listo ? `<button type="button" class="estrella" data-fav aria-pressed="${esFav()}" aria-label="Favorito">${esFav() ? '★' : '☆'}</button>` : ''}</div>
        ${listo ? `<div class="porcion"><span>Porción</span><div class="mini">${[0.25, 1 / 3, 0.5, 0.75, 1, 1.5, 2]
          .map((x) => `<button type="button" data-porc="${x}">${L.fraccion(x)}</button>`).join('')}</div></div>
+       <label class="dividir">Dividir la olla entre<input name="div" inputmode="numeric" autocomplete="off" placeholder="—" value="${
+         it.porcion < 0.5 && Math.abs(1 / it.porcion - Math.round(1 / it.porcion)) < 0.01 ? Math.round(1 / it.porcion) : ''}">personas</label>
        <ul class="alimentos"></ul>` : ''}
        <div class="grid4">
          <label>kcal<input name="kcal" inputmode="numeric" value="${it.kcal ?? ''}"></label>
@@ -1038,12 +1048,20 @@ function abrirEditar(id) {
       }
       const x = e.target.closest('[data-porc], [data-al]');
       if (!x) return;
-      if (x.dataset.porc) b.porcion = Number(x.dataset.porc);
+      if (x.dataset.porc) { b.porcion = Number(x.dataset.porc); campo('div').value = ''; }
       else { const a = b.alimentos[x.dataset.al]; a.q = L.paso(a.q, Number(x.dataset.d)); }
       manual = false;
       pintar();
     };
     f.querySelector('.grid4').oninput = () => { manual = true; };
+    // olla para varios: la porción es 1/N de lo estimado (sin volver a preguntar a la IA)
+    if (listo) campo('div').oninput = (e) => {
+      const n = L.leerMonto(e.target.value);
+      if (n < 2 || n > 50) return;
+      b.porcion = 1 / n;
+      manual = false;
+      pintar();
+    };
     if (listo) pintar();
   } else f.onclick = null;
   dlg.showModal();
@@ -1053,7 +1071,8 @@ function abrirEditar(id) {
 const numero = (s) => parseFloat(String(s).replace(',', '.')) || 0;
 // perfil escrito en Ajustes (aún sin guardar), para mostrar la meta mientras se llena
 function perfilDe(f) {
-  return { sexo: f.sexo.value, edad: numero(f.edad.value), altura: numero(f.altura.value), actividad: Number(f.actividad.value), ritmo: Number(f.ritmo.value) };
+  return { sexo: f.sexo.value, edad: numero(f.edad.value), altura: numero(f.altura.value), actividad: Number(f.actividad.value), ritmo: Number(f.ritmo.value),
+    pesoMeta: Math.round(numero(f.pesoMeta.value) * 10) / 10, dieta: f.dieta.value };
 }
 function pintarMeta() {
   const f = $('#ajustes form');
@@ -1067,6 +1086,7 @@ function pintarMeta() {
 $('#ajustes form').addEventListener('input', pintarMeta);
 $('#ajustes [name=actividad]').innerHTML = L.ACTIVIDAD.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
 $('#ajustes [name=ritmo]').innerHTML = L.RITMOS.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
+$('#ajustes [name=dieta]').innerHTML = L.DIETAS.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
 $('#c-objetivo').addEventListener('click', () => $('#abrir-ajustes').click());
 
 $('#abrir-ajustes').addEventListener('click', () => {
@@ -1078,6 +1098,8 @@ $('#abrir-ajustes').addEventListener('click', () => {
   f.peso.value = pesoActual() ? String(pesoActual()).replace('.', ',') : '';
   f.actividad.value = String(pf.actividad || 1.375);
   f.ritmo.value = String(pf.ritmo || 0);
+  f.pesoMeta.value = pf.pesoMeta ? String(pf.pesoMeta).replace('.', ',') : '';
+  f.dieta.value = pf.dieta || 'equilibrada';
   f.presupuesto.value = L.miles(cfg.presupuesto);
   f.meta.value = cfg.meta ? L.miles(cfg.meta) : '';
   pintarMeta();
