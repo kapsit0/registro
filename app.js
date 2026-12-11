@@ -1,6 +1,6 @@
 import * as L from './logica.js';
 
-const VERSION = '46';
+const VERSION = '47';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -306,14 +306,15 @@ function renderGasto() {
   $('#g-cats').classList.toggle('listo', L.leerMonto($('#g-monto').value) > 0);
   if (poner($('#g-recientes'), L.recientes(items, new Date(), 6, 'gasto')
     .map((i) => `<button type="button" data-repg="${i.id}"><span>${esc(i.detalle || i.cat)}</span><small>${L.pesos(i.monto)}</small></button>`).join(''))) $('#g-recientes').scrollLeft = 0;
+  const dias = new Map(); // sem viene del más nuevo al más viejo
+  for (const i of sem) { const k = L.diaClave(new Date(i.t)); dias.set(k, [...(dias.get(k) || []), i]); }
   poner($('#g-lista'), sem.length
-    ? sem.map((i) => {
-        const d = new Date(i.t);
-        return `<li data-id="${i.id}"><span class="hora">${L.diaCorto(d)}</span>` +
-          `<span class="txt"><b>${esc(i.cat)}</b><small>${esc(i.detalle || L.hora(d))}</small></span>` +
-          `<span class="num">${L.pesos(i.monto)}</span></li>`;
-      }).join('')
-    : '<li class="vacio">Sin gastos</li>');
+    ? [...dias.values()].map((lista) => `<ul class="lista tarjeta"><li class="grupo"><span>${L.etiquetaDia(new Date(lista[0].t), new Date())}</span>` +
+        `<small>${L.pesos(L.sumar(lista, 'monto'))}</small></li>` + lista.map((i) =>
+        `<li data-id="${i.id}"><span class="hora">${L.hora(new Date(i.t))}</span>` +
+        `<span class="txt"><b>${esc(i.cat)}</b>${i.detalle ? `<small>${esc(i.detalle)}</small>` : ''}</span>` +
+        `<span class="num">${L.pesos(i.monto)}</span></li>`).join('') + '</ul>').join('')
+    : '<ul class="lista tarjeta"><li class="vacio">Sin gastos esta semana</li></ul>');
 }
 
 // ---------- progreso: peso, racha, últimos 7 días ----------
@@ -1007,12 +1008,14 @@ async function abrirSugerencias(otras = false) {
     e.preventDefault();
     preguntar(e.target.value.trim(), f.querySelector('.respuesta'));
   };
-  f.innerHTML = `<div class="titulo">Ideas para ${tv.toLowerCase()}${obj ? ` · ~${L.miles(obj.kcal)} kcal` : ''}</div>` +
-    '<ul class="lista sugerencias"></ul>' +
-    '<input name="pregunta" placeholder="Pregúntale algo, ej. ¿me alcanza para una pizza?" autocomplete="off" enterkeyhint="send" aria-label="Pregunta al nutricionista">' +
-    '<p class="respuesta" hidden></p><div class="acciones"><button value="">Cerrar</button>' +
-    (obj ? '<button type="button" data-otras="1">Otras ideas</button>' : '') +
-    (diaOff === 0 ? `<button type="button" data-plan-dia="1">${planesDeHoy().length ? 'Quitar plan' : 'Plan del día'}</button>` : '') + '</div>';
+  f.innerHTML = '<div class="cabeza-hoja"><button value="">Cerrar</button><b>¿Qué como?</b><span></span></div>' +
+    `<div class="grupo-t titulo">Ideas para ${tv.toLowerCase()}${obj ? ` · ~${L.miles(obj.kcal)} kcal` : ''}</div>` +
+    '<div class="bloque"><ul class="lista sugerencias"></ul>' + (obj ? '<button type="button" class="enlace" data-otras="1">Otras ideas</button>' : '') + '</div>' +
+    (diaOff === 0 ? `<div class="grupo-t">Plan del día</div><div class="bloque"><button type="button" class="boton-ancho" data-plan-dia="1">${
+      planesDeHoy().length ? 'Quitar plan' : 'Armar el plan de hoy'}</button></div>` : '') +
+    '<div class="grupo-t">Pregúntale a la IA</div><div class="bloque">' +
+    '<input name="pregunta" placeholder="ej. ¿me alcanza para una pizza?" autocomplete="off" enterkeyhint="send" aria-label="Pregunta al nutricionista">' +
+    '<p class="respuesta" hidden></p></div>';
   const ul = f.querySelector('ul');
   const lugar = (txt) => { ul.innerHTML = `<li class="vacio">${esc(txt)}</li>`; };
   f.onclick = (e) => {
@@ -1040,7 +1043,7 @@ async function abrirSugerencias(otras = false) {
   }
   ul.innerHTML = sugeridas.lista.map((s, i) => `<li data-sug="${i}"><span class="txt"><b>${esc(s.nombre)}</b>` +
     `<small>P${s.p} C${s.c} G${s.g} · ${esc(s.alimentos.map((a) => `${a.nombre} ${a.gramos} g`).join(', '))}</small></span>` +
-    `<span class="num">${L.miles(s.kcal)}</span></li>`).join('');
+    `<span class="num">${L.miles(s.kcal)}</span><span class="mas-fila">${MAS}</span></li>`).join('');
 }
 // ---------- nutricionista: pregunta libre, responde con los datos de hoy ----------
 async function preguntar(texto, el) {
@@ -1126,10 +1129,10 @@ function abrirEjercicio() {
   const dlg = $('#editar');
   const f = dlg.querySelector('form');
   const previos = L.recientes(items, new Date(), 6, 'ejercicio');
-  f.innerHTML = `<label>¿Qué ejercicio hiciste?<input name="texto" placeholder="ej. trote 30 min" autocomplete="off" enterkeyhint="done"></label>` +
-    (previos.length ? `<div class="recientes en-dialogo">${previos.map((i) =>
-      `<button type="button" data-repe="${i.id}"><span>${esc(i.nombre)}</span><small>${L.miles(i.kcal)}</small></button>`).join('')}</div>` : '') +
-    '<div class="acciones"><button value="">Cancelar</button><button value="anotar" class="primario">Anotar</button></div>';
+  f.innerHTML = cabezaHoja('Ejercicio', 'anotar', 'Anotar') +
+    '<div class="bloque"><label>¿Qué hiciste?<input name="texto" placeholder="ej. trote 30 min" autocomplete="off" enterkeyhint="done"></label></div>' +
+    (previos.length ? `<div class="grupo-t">Repetir</div><div class="recientes vertical bloque">${previos.map((i) =>
+      `<button type="button" data-repe="${i.id}"><span>${esc(i.nombre)}</span><small>${L.miles(i.kcal)}</small></button>`).join('')}</div>` : '');
   f.onkeydown = (e) => {
     if (e.key !== 'Enter' || e.isComposing) return;
     e.preventDefault();
@@ -1163,6 +1166,9 @@ async function repetirEjercicio(id) {
 }
 
 // ---------- editar ----------
+// encabezado de hoja: Cancelar (cierra sin hacer nada) · título · acción principal
+const cabezaHoja = (titulo, valor = 'guardar', txt = 'Guardar') =>
+  `<div class="cabeza-hoja"><button value="">Cancelar</button><b>${titulo}</b><button value="${valor}">${txt}</button></div>`;
 function abrirEditar(id) {
   const it = items.find((i) => i.id === id);
   if (!it) return;
@@ -1178,42 +1184,41 @@ function abrirEditar(id) {
   const campoHora = `<label>Fecha y hora<input type="datetime-local" name="t" value="${horaVista}"></label>`;
   const tVisto = it.tipo === 'comida' && L.tiempoDe(it);
   const esFav = () => (cfg.favoritos || []).includes(L.normal(it.nombre));
-  f.innerHTML = it.tipo === 'comida'
-    ? `<div class="con-estrella">${it.mini ? `<img class="foto-ed" src="${esc(it.mini)}" alt="" onerror="this.remove()">` : ''}<label>Comida<input name="nombre" value="${esc(it.nombre || it.texto || '')}"></label>
-         ${listo ? `<button type="button" class="estrella" data-fav aria-pressed="${esFav()}" aria-label="Favorito">${esFav() ? '★' : '☆'}</button>` : ''}</div>
-       ${listo ? `<div class="porcion"><span>Porción</span><div class="mini">${[0.25, 1 / 3, 0.5, 0.75, 1, 1.5, 2]
-         .map((x) => `<button type="button" data-porc="${x}">${L.fraccion(x)}</button>`).join('')}</div></div>
+  // como hoja: Cancelar y Guardar arriba, cada tema en su bloque, Borrar aparte al final (lejos de Guardar)
+  const corregir = (ej) => `<div class="grupo-t">${it.estado === 'ok' ? 'Corregir con IA' : 'Volver a estimar'}</div>
+       <div class="bloque"><div class="fila-boton"><input name="correccion" placeholder="ej. ${ej}" autocomplete="off" aria-label="Corrección">
+         <button value="corregir">${it.estado === 'ok' ? 'Corregir' : 'Reintentar'}</button></div></div>`;
+  f.innerHTML = cabezaHoja({ comida: 'Comida', ejercicio: 'Ejercicio', gasto: 'Gasto' }[it.tipo]) + (it.tipo === 'comida'
+    ? `<div class="bloque"><div class="con-estrella">${it.mini ? `<img class="foto-ed" src="${esc(it.mini)}" alt="" onerror="this.remove()">` : ''}<label>Nombre<input name="nombre" value="${esc(it.nombre || it.texto || '')}"></label>
+         ${listo ? `<button type="button" class="estrella" data-fav aria-pressed="${esFav()}" aria-label="Favorito">${esFav() ? '★' : '☆'}</button>` : ''}</div></div>
+       ${listo ? `<div class="grupo-t">Porción</div><div class="bloque"><div class="mini porciones">${[0.25, 1 / 3, 0.5, 0.75, 1, 1.5, 2]
+         .map((x) => `<button type="button" data-porc="${x}">${L.fraccion(x)}</button>`).join('')}</div>
        <label class="dividir">Dividir la olla entre<input name="div" inputmode="numeric" autocomplete="off" placeholder="—" value="${
          it.porcion < 0.5 && Math.abs(1 / it.porcion - Math.round(1 / it.porcion)) < 0.01 ? Math.round(1 / it.porcion) : ''}">personas</label>
-       <ul class="alimentos"></ul>` : ''}
-       <div class="grid4">
+       <ul class="alimentos"></ul></div>` : ''}
+       <div class="grupo-t">Nutrición</div>
+       <div class="bloque"><div class="grid4">
          <label>kcal<input name="kcal" inputmode="numeric" value="${it.kcal ?? ''}"></label>
          <label>P<input name="p" inputmode="numeric" value="${it.p ?? ''}"></label>
          <label>C<input name="c" inputmode="numeric" value="${it.c ?? ''}"></label>
          <label>G<input name="g" inputmode="numeric" value="${it.g ?? ''}"></label>
        </div>
-       <div class="pie" id="micros-ed"></div>
-       <div class="dos"><label>Tiempo de comida<select name="tiempo">${L.TIEMPOS.map((x) => `<option${x === tVisto ? ' selected' : ''}>${x}</option>`).join('')}</select></label>
+       <div class="pie" id="micros-ed"></div></div>
+       <div class="grupo-t">Cuándo</div>
+       <div class="bloque"><label>Comida del día<select name="tiempo">${L.TIEMPOS.map((x) => `<option${x === tVisto ? ' selected' : ''}>${x}</option>`).join('')}</select></label>
          ${campoHora}</div>
-       <label>Corrección<input name="correccion" placeholder="ej. era otra cosa" autocomplete="off"></label>
-       <div class="acciones"><button value="borrar" class="peligro">Borrar</button>
-         <button value="corregir">${it.estado === 'ok' ? 'Corregir' : 'Reintentar'}</button>
-         <button value="guardar" class="primario">Guardar</button></div>`
+       ${corregir('era otra cosa')}`
     : it.tipo === 'ejercicio'
-    ? `<label>Ejercicio<input name="nombre" value="${esc(it.nombre || it.texto || '')}"></label>
+    ? `<div class="bloque"><label>Ejercicio<input name="nombre" value="${esc(it.nombre || it.texto || '')}"></label>
        <div class="par"><label>kcal quemadas<input name="kcal" inputmode="numeric" value="${it.kcal ?? ''}"></label>
          <label>Minutos<input name="minutos" inputmode="numeric" value="${it.minutos || ''}"></label></div>
-       ${campoHora}
-       <label>Corrección<input name="correccion" placeholder="ej. fueron 45 min" autocomplete="off"></label>
-       <div class="acciones"><button value="borrar" class="peligro">Borrar</button>
-         <button value="corregir">${it.estado === 'ok' ? 'Corregir' : 'Reintentar'}</button>
-         <button value="guardar" class="primario">Guardar</button></div>`
-    : `<label>Monto<input name="monto" inputmode="numeric" value="${L.miles(it.monto)}"></label>
+       ${campoHora}</div>
+       ${corregir('fueron 45 min')}`
+    : `<div class="bloque"><label>Monto<input name="monto" inputmode="numeric" value="${L.miles(it.monto)}"></label>
        <label>Categoría<select name="cat">${cats.map((c) => `<option${c === it.cat ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
        <label>Detalle<input name="detalle" value="${esc(it.detalle || '')}" autocomplete="off"></label>
-       ${campoHora}
-       <div class="acciones"><button value="borrar" class="peligro">Borrar</button>
-         <button value="guardar" class="primario">Guardar</button></div>`;
+       ${campoHora}</div>`) +
+    '<button value="borrar" class="borrar-fila">Borrar</button>';
   // Intro del teclado = Guardar (Corregir si se escribió una corrección); si no, el envío implícito toca el primer botón: Borrar
   f.onkeydown = (e) => {
     if (e.key !== 'Enter' || e.isComposing || e.target.tagName !== 'INPUT') return;
