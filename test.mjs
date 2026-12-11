@@ -145,6 +145,19 @@ assert.equal(L.sumar([{ kcal: 650 }, { kcal: '325' }, {}], 'kcal'), 975);
   assert.equal(L.ritmoCalorias(1820, 2370), -0.5);
   assert.equal(L.ritmoCalorias(0, 2370), null);
   assert.equal(L.kg1(74), '74,0');
+  { // gasto real: 2.000 kcal/día, bajando ½ kg/sem (+ 200 de ejercicio cada día) → 2.000 − 200 + 0,0714×7.700 ≈ 2.350
+    const hoy28 = new Date(2026, 11, 28, 21);
+    const its = [];
+    for (let k = 0; k < 28; k++) {
+      const t = new Date(2026, 11, 28 - k, 13).toISOString();
+      its.push({ tipo: 'comida', estado: 'ok', kcal: 2000, p: 0, c: 0, g: 0, t }, { tipo: 'ejercicio', estado: 'ok', kcal: 200, t });
+      if (k % 3 === 0) its.push({ tipo: 'peso', kg: 80 - (0.5 / 7) * (27 - k) + (k % 2 ? 0.3 : -0.3), t: new Date(2026, 11, 28 - k, 8).toISOString() }); // con ruido
+    }
+    const gr = L.gastoReal(its, hoy28);
+    assert.ok(Math.abs(gr.kcal - 2350) <= 60 && gr.dias === 28 && Math.abs(gr.kgSemana + 0.5) < 0.08, JSON.stringify(gr));
+    assert.equal(L.gastoReal(its.filter((i) => i.tipo !== 'peso' || i.t > new Date(2026, 11, 20).toISOString()), hoy28), null); // pesos de < 14 días
+    assert.equal(L.gastoReal(its.filter((i) => i.tipo !== 'comida' || i.t > new Date(2026, 11, 20).toISOString()), hoy28), null); // < 10 días anotados
+  }
 }
 const est = L.leerEstimacion({ choices: [{ message: { content: '```json\n{"nombre":"Arroz con pollo","alimentos":[' +
   '{"nombre":"arroz","gramos":150,"kcal":195.4,"proteina":4,"carbohidratos":42,"grasa":-1,"fibra":1,"azucar":0,"sodio":8},' +

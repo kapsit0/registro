@@ -475,6 +475,18 @@ with sync_playwright() as p:
     pg.reload(); expect(resumen).to_have_text(texto)
     pg.click("[data-tab=comida]")
     print("v34: resumen semanal ok")
+    # v35: gasto real (como MacroFactor) con ≥10 días anotados y pesos de ≥14 días; se inyectan días pasados y se borran
+    base_idb = """(f) => new Promise(ok => { const r = indexedDB.open('registro'); r.onsuccess = () => {
+      const t = r.result.transaction('items', 'readwrite'); f(t.objectStore('items')); t.oncomplete = ok; }; })"""
+    pg.evaluate(base_idb.replace("(f) =>", "() =>").replace("f(t.objectStore('items'))",
+      "for (let k = 1; k <= 12; k++) t.objectStore('items').put({ id: 'gr-' + k, tipo: 'comida', estado: 'ok', nombre: 'Prueba gasto', kcal: 1900, p: 100, c: 200, g: 60, t: new Date(Date.now() - k * 864e5).toISOString() })"))
+    pg.reload(); pg.click("[data-tab=progreso]")
+    expect(pg.locator("#p-gasto")).to_contain_text(re.compile(r"Gasto real estimado: [\d.]+ kcal/día · la fórmula dice 2.\d{3}"))
+    print("gasto real:", pg.text_content("#p-gasto"))
+    pg.evaluate(base_idb.replace("(f) =>", "() =>").replace("f(t.objectStore('items'))", "for (let k = 1; k <= 12; k++) t.objectStore('items').delete('gr-' + k)"))
+    pg.reload(); expect(pg.locator("#p-gasto")).to_be_hidden()
+    pg.click("[data-tab=comida]")
+    print("v35: gasto real ok")
     pg.locator("#c-lista li[data-id]", has_text="ogurt").click()
     pg.fill("#editar [name=t]", (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%dT08:00"))
     pg.click("#editar button[value=guardar]")

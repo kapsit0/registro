@@ -422,6 +422,24 @@ export function haciaMeta(kg, meta, ritmo) {
   return { falta, semanas };
 }
 
+// Gasto real (como MacroFactor): lo que comió en promedio, menos el ejercicio anotado, menos lo que cambió el peso
+// (tendencia por mínimos cuadrados × 7.700 kcal/kg). Necesita ≥10 días anotados y pesos que abarquen ≥14 días (de los últimos 28).
+// Comparable con el tdee de la fórmula (que tampoco incluye el ejercicio anotado). null si faltan datos.
+export function gastoReal(items, hoy = new Date(), n = 28) {
+  const con = porDia(items, hoy, n).filter((x) => x.n);
+  if (con.length < 10) return null;
+  const desde = masDias(hoy, -n).toISOString();
+  const pes = registrosPeso(items).filter((p) => p.t >= desde);
+  if (pes.length < 2) return null;
+  const xs = pes.map((p) => (new Date(p.t) - new Date(pes[0].t)) / 864e5);
+  if (xs[xs.length - 1] < 14) return null;
+  const mx = xs.reduce((s, x) => s + x, 0) / xs.length;
+  const my = pes.reduce((s, p) => s + p.kg, 0) / pes.length;
+  const pendiente = xs.reduce((s, x, i) => s + (x - mx) * (pes[i].kg - my), 0) / xs.reduce((s, x) => s + (x - mx) ** 2, 0); // kg/día
+  const kcal = (sumar(con, 'kcal') - sumar(con, 'ej')) / con.length - pendiente * 7700;
+  return { kcal: Math.round(kcal / 10) * 10, dias: con.length, kgSemana: Math.round(pendiente * 7 * 100) / 100 };
+}
+
 // «Si todos los días fueran como estos»: kg por semana según el promedio comido y lo que se gasta (7.700 kcal ≈ 1 kg).
 export const ritmoCalorias = (promedio, tdee) => (tdee > 0 && promedio > 0 ? Math.round(((promedio - tdee) * 7 / 7700) * 100) / 100 : null);
 
