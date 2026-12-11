@@ -1,6 +1,6 @@
 import * as L from './logica.js';
 
-const VERSION = '39';
+const VERSION = '40';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -175,7 +175,8 @@ function renderComida() {
   $('#c-sugerir').hidden = !m;
   if (m) poner($('#c-metas'), [['Proteína', 'p'], ['Carbos', 'c'], ['Grasa', 'g']].map(([n, k]) => {
     const v = L.sumar(ok, k);
-    return `<div><span>${n}</span><b>${v}</b> / ${m[k]} g<i style="--p:${m[k] ? Math.min(100, (100 * v) / m[k]) : 0}%"></i></div>`;
+    const sobre = k !== 'p' && v > m[k] * 1.05; // pasarse de proteína no es problema
+    return `<div${sobre ? ' class="sobre"' : ''}><span>${n}</span><b>${v}</b> / ${m[k]} g<i style="--p:${m[k] ? Math.min(100, (100 * v) / m[k]) : 0}%"></i></div>`;
   }).join(''));
   // fibra, azúcar y sodio: solo si hoy hay comidas que los traen (las anteriores a v33 no)
   const conMicros = ok.some((i) => (i.alimentos || []).some((a) => 'fib' in a));
@@ -183,9 +184,11 @@ function renderComida() {
   if (conMicros) {
     const [fib, azu, sod] = ['fib', 'azu', 'sod'].map((x) => L.sumar(ok, x));
     // referencias: fibra 14 g por 1.000 kcal, azúcar bajo el 10 % de las kcal, sodio bajo 2 g (OMS)
-    $('#c-micros').textContent = m
-      ? `Fibra ${fib}/${Math.round((14 * m.kcal) / 1000)} g · Azúcar ${azu}/${Math.round((0.1 * m.kcal) / 4)} g · Sodio ${L.kg1(sod / 1000)}/2 g`
-      : `Fibra ${fib} g · Azúcar ${azu} g · Sodio ${L.miles(sod)} mg`;
+    const tope = (txt, malo) => (malo ? `<span class="sobre">${txt}</span>` : txt); // sobre el límite: en rojo (la cifra ya lo dice)
+    const azuMax = Math.round((0.1 * (m?.kcal || 2000)) / 4);
+    $('#c-micros').innerHTML = m
+      ? `Fibra ${fib}/${Math.round((14 * m.kcal) / 1000)} g · ${tope(`Azúcar ${azu}/${azuMax} g`, azu > azuMax)} · ${tope(`Sodio ${L.kg1(sod / 1000)}/2 g`, sod > 2000)}`
+      : `Fibra ${fib} g · ${tope(`Azúcar ${azu} g`, azu > azuMax)} · ${tope(`Sodio ${L.miles(sod)} mg`, sod > 2000)}`;
   }
   pintarAgua();
   poner($('#c-tiempos'), L.TIEMPOS.map((x) => `<button type="button" data-tiempo="${x}" aria-pressed="${x === tiempoVisto()}">${x}</button>`).join(''));
