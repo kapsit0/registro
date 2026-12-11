@@ -50,6 +50,33 @@ export function cuerpoEstimacion({ texto, imagen, anterior, correccion }) {
   };
 }
 
+// Ejercicio: kcal gastadas solo por la actividad (sin el basal), con el peso de la persona.
+const ESQUEMA_EJERCICIO = {
+  type: 'object',
+  properties: { nombre: { type: 'string' }, minutos: { type: 'integer' }, kcal: { type: 'integer' } },
+  required: ['nombre', 'minutos', 'kcal'],
+};
+export function cuerpoEjercicio({ texto, kg, anterior, correccion }) {
+  const partes = [{ type: 'text', text:
+    `Registro de actividad física (Chile). Estima las kcal que gastó una persona de ${kg > 0 ? kg : 70} kg en lo descrito, ` +
+    'solo por la actividad (sin el metabolismo basal), con valores MET típicos. nombre: la actividad, máximo 4 palabras ' +
+    'en español; minutos: la duración (si no la dice, la típica); kcal: entero.' }, { type: 'text', text: texto || '' }];
+  if (correccion) partes.push({ type: 'text', text: `Tu estimación anterior: ${anterior || '(ninguna)'}. Corrección de la persona: ${correccion}. Entrega la estimación corregida.` });
+  return {
+    models: MODELOS,
+    messages: [{ role: 'user', content: partes }],
+    response_format: { type: 'json_schema', json_schema: { name: 'ejercicio', strict: true, schema: ESQUEMA_EJERCICIO } },
+    reasoning: { effort: 'low' },
+    max_tokens: 4096,
+  };
+}
+export function leerEjercicio(respuesta) {
+  const j = JSON.parse(String(respuesta.choices[0].message.content).replace(/^\s*```(json)?|```\s*$/g, ''));
+  const n = (x) => Math.max(0, Math.round(Number(x) || 0));
+  if (!(n(j.kcal) > 0)) throw new Error('sin kcal');
+  return { nombre: String(j.nombre || 'Ejercicio').slice(0, 40), minutos: n(j.minutos), kcal: n(j.kcal) };
+}
+
 export function leerEstimacion(respuesta) {
   const txt = String(respuesta.choices[0].message.content).replace(/^\s*```(json)?|```\s*$/g, '');
   const j = JSON.parse(txt);
@@ -132,9 +159,9 @@ export const normal = (s) => String(s || '').normalize('NFD').replace(/\p{M}/gu,
 export function recientes(items, ahora = new Date(), n = 8, tipo = 'comida', buscar = '', m0 = momento(ahora), favs = []) {
   const palabras = normal(buscar).split(/\s+/).filter(Boolean);
   const desde = palabras.length ? '' : new Date(ahora - 30 * 864e5).toISOString();
-  const clave = tipo === 'comida'
-    ? (i) => i.estado === 'ok' && !i.rapido && normal(i.nombre) // «300 kcal» no es una comida para repetir
-    : (i) => `${i.cat}|${i.monto}|${normal(i.detalle)}`;
+  const clave = tipo === 'gasto'
+    ? (i) => `${i.cat}|${i.monto}|${normal(i.detalle)}`
+    : (i) => i.estado === 'ok' && !i.rapido && normal(i.nombre); // «300 kcal» no es algo para repetir
   const fav = new Set(favs);
   const m = new Map();
   for (const i of items) {
@@ -211,12 +238,13 @@ export function racha(items, hoy = new Date()) {
 
 // Los n días hasta hoy (el último = hoy): kcal y macros de cada uno.
 export function porDia(items, hoy = new Date(), n = 7) {
-  const dias = Array.from({ length: n }, (_, k) => ({ dia: masDias(hoy, k - n + 1), kcal: 0, p: 0, c: 0, g: 0, n: 0 }));
+  const dias = Array.from({ length: n }, (_, k) => ({ dia: masDias(hoy, k - n + 1), kcal: 0, p: 0, c: 0, g: 0, n: 0, ej: 0 }));
   const idx = new Map(dias.map((x, k) => [diaClave(x.dia), k]));
   for (const i of items) {
-    if (i.tipo !== 'comida' || i.estado !== 'ok') continue;
+    if ((i.tipo !== 'comida' && i.tipo !== 'ejercicio') || i.estado !== 'ok') continue;
     const x = dias[idx.get(diaClave(new Date(i.t)))];
     if (!x) continue;
+    if (i.tipo === 'ejercicio') { x.ej += Number(i.kcal) || 0; continue; } // ej = kcal quemadas
     for (const k of ['kcal', 'p', 'c', 'g']) x[k] += Number(i[k]) || 0;
     x.n++;
   }

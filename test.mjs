@@ -71,6 +71,15 @@ assert.equal(L.sumar([{ kcal: 650 }, { kcal: '325' }, {}], 'kcal'), 975);
   assert.deepEqual(d.map((x) => x.kcal), [0, 0, 0, 0, 500, 0, 800]);
   assert.equal(L.diaClave(d[0].dia), '2026-12-05');
   assert.deepEqual([d[6].p, d[6].n], [20, 2]);
+  const ej = (dia, kcal, estado = 'ok') => ({ tipo: 'ejercicio', estado, kcal, nombre: 'Trote', t: new Date(2026, 11, dia, 7).toISOString() });
+  const d2 = L.porDia([c(11), ej(11, 300), ej(11, 99, 'pendiente'), ej(10, 200)], hoy, 7);
+  assert.deepEqual([d2[6].kcal, d2[6].ej, d2[6].n, d2[5].ej, d2[5].n], [500, 300, 1, 200, 0]); // el ejercicio no cuenta como día anotado
+  assert.deepEqual(L.recientes([ej(10, 200), ej(11, 300), ej(9, 99, 'error')], hoy, 5, 'ejercicio').map((i) => i.kcal), [300]); // por nombre, la última
+  const cuerpoE = L.cuerpoEjercicio({ texto: 'trote 30 min', kg: 74.6 });
+  assert.ok(cuerpoE.messages[0].content[0].text.includes('74.6 kg') && cuerpoE.messages[0].content[1].text === 'trote 30 min');
+  assert.ok(L.cuerpoEjercicio({ texto: 'x' }).messages[0].content[0].text.includes('70 kg')); // sin peso
+  assert.deepEqual(L.leerEjercicio({ choices: [{ message: { content: '{"nombre":"Trote suave","minutos":30,"kcal":301.6}' } }] }), { nombre: 'Trote suave', minutos: 30, kcal: 302 });
+  assert.throws(() => L.leerEjercicio({ choices: [{ message: { content: '{"nombre":"x","minutos":0,"kcal":0}' } }] }));
   const pe = (dia, kg, h = 8) => ({ tipo: 'peso', kg, t: new Date(2026, 10, dia, h).toISOString() });
   const lista = L.registrosPeso([pe(30, 75), pe(1, 80), pe(20, 76, 7), pe(20, 76.4, 9), { tipo: 'comida', t: pe(2, 1).t }]);
   assert.deepEqual(lista.map((p) => p.kg), [80, 76.4, 75]); // uno por día: el último de ese día

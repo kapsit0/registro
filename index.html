@@ -83,6 +83,11 @@ header { display: flex; gap: 8px; align-items: center; }
 .vasos path { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
 .vasos .lleno { color: var(--acento); }
 .vasos .lleno path { fill: currentColor; }
+.agua .enlace { margin: 0 0 0 auto; }
+#c-ejercicio .agua { min-height: 40px; }
+#c-ejercicio .agua > span:first-child { width: auto; }
+#c-ejercicio .lista { margin-top: 0; }
+.recientes.en-dialogo { margin: 0; padding: 0; flex-wrap: wrap; overflow: visible; }
 .agua small { display: block; font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; text-transform: none; letter-spacing: 0; }
 .fila { display: flex; gap: 8px; margin-top: 18px; }
 .fila input { flex: 1; min-width: 0; }
@@ -225,6 +230,7 @@ dialog .gramos input { width: 62px; height: 38px; padding: 0 8px; border-radius:
   <div id="c-recientes" class="recientes" aria-label="Repetir"></div>
   <ul id="c-lista" class="lista"></ul>
   <div id="c-agua" class="agua"></div>
+  <div id="c-ejercicio"></div>
 </section>
 
 <section id="gasto" hidden>

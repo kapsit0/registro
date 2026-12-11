@@ -1,6 +1,6 @@
 import * as L from './logica.js';
 
-const VERSION = '26';
+const VERSION = '27';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -130,18 +130,30 @@ function renderComida() {
       `${letra}<i style="height:${kc ? 7 + Math.round(15 * Math.min(1, kc / ref)) : 7}px"></i></button>`;
   }).join(''));
   const kcal = L.sumar(ok, 'kcal');
+  const ej = items.filter((i) => i.tipo === 'ejercicio' && L.diaClave(new Date(i.t)) === k).sort((a, b) => (a.t < b.t ? -1 : 1));
+  const quemadas = L.sumar(ej.filter((i) => i.estado === 'ok'), 'kcal');
+  const neta = meta && meta + quemadas; // como en MyFitnessPal: el ejercicio suma a lo que queda
   $('#c-kcal').textContent = L.miles(kcal);
   $('#c-barra').hidden = !meta;
   if (meta) {
-    $('#c-barra i').style.width = Math.min(100, (100 * kcal) / meta) + '%';
-    $('#c-barra').classList.toggle('negativo', kcal > meta);
+    $('#c-barra i').style.width = Math.min(100, (100 * kcal) / neta) + '%';
+    $('#c-barra').classList.toggle('negativo', kcal > neta);
   }
-  const resto = meta ? (kcal <= meta ? `quedan ${L.miles(meta - kcal)}` : `${L.miles(kcal - meta)} sobre la meta`) : '';
+  const resto = meta ? (kcal <= neta ? `quedan ${L.miles(neta - kcal)}` : `${L.miles(kcal - neta)} sobre la meta`) : '';
   $('#c-macros').textContent = [
     !m && ok.length ? `P ${L.sumar(ok, 'p')} · C ${L.sumar(ok, 'c')} · G ${L.sumar(ok, 'g')}` : '', // con metas van en barras
     resto,
+    quemadas ? `+${L.miles(quemadas)} por ejercicio` : '',
     pend ? `${pend} sin estimar` : '',
   ].filter(Boolean).join(' · ');
+  poner($('#c-ejercicio'), `<div class="agua"><span>Ejercicio<small>${quemadas ? L.miles(quemadas) + ' kcal' : ''}</small></span>` +
+    '<button type="button" class="enlace" data-ejercicio="1">+ Anotar</button></div>' +
+    (ej.length ? `<ul class="lista">${ej.map((i) => {
+      const listo = i.estado === 'ok';
+      return `<li class="${listo ? '' : i.estado === 'error' ? 'error' : 'pendiente'}" data-id="${i.id}"><span class="hora">${L.hora(new Date(i.t))}</span>` +
+        `<span class="txt"><b>${esc(i.nombre || i.texto)}</b><small>${esc(listo ? (i.minutos ? i.minutos + ' min' : 'quemadas') : i.nota || 'estimando')}</small></span>` +
+        `<span class="num">${listo ? '−' + L.miles(i.kcal) : '…'}</span></li>`;
+    }).join('')}</ul>` : ''));
   $('#c-metas').hidden = !m;
   $('#c-objetivo').hidden = !!m;
   if (m) poner($('#c-metas'), [['Proteína', 'p'], ['Carbos', 'c'], ['Grasa', 'g']].map(([n, k]) => {
@@ -275,7 +287,7 @@ function renderProgreso() {
   const con = dias.filter((x) => x.n);
   const prom = (k) => (con.length ? Math.round(L.sumar(con, k) / con.length) : 0);
   const m = metasActuales();
-  const ritmo = con.length >= 3 ? L.ritmoCalorias(prom('kcal'), m?.tdee) : null; // con 1–2 días engaña
+  const ritmo = con.length >= 3 ? L.ritmoCalorias(prom('kcal') - prom('ej'), m?.tdee) : null; // con 1–2 días engaña; el ejercicio resta
   const r = L.racha(items);
   poner($('#p-stats'), [
     ['Racha', `<b>${r}</b> ${r === 1 ? 'día' : 'días'}`],
@@ -407,14 +419,18 @@ async function estimar(it) {
     if (!est) throw { nota: 'no está en Open Food Facts', final: true }; // Corregir con texto lo estima la IA
     return est;
   }
+  const ejercicio = it.tipo === 'ejercicio';
   const imagen = typeof it.foto === 'string' ? it.foto : it.foto ? await aDataURL(it.foto) : null; // Blob = versiones antiguas
-  const anterior = it.kcal != null ? L.describir(it) : '';
+  const anterior = it.kcal == null ? '' : ejercicio ? `${it.nombre} · ${it.minutos} min · ${it.kcal} kcal` : L.describir(it);
+  const cuerpo = ejercicio
+    ? L.cuerpoEjercicio({ texto: it.texto, kg: pesoActual(), anterior, correccion: it.correccion })
+    : L.cuerpoEstimacion({ texto: it.texto, imagen, anterior, correccion: it.correccion });
   let r;
   try {
     r = await fetch(L.URL_API, {
       method: 'POST',
       headers: { Authorization: `Bearer ${cfg.clave}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(L.cuerpoEstimacion({ texto: it.texto, imagen, anterior, correccion: it.correccion })),
+      body: JSON.stringify(cuerpo),
       signal: AbortSignal.timeout(30000),
     });
   } catch {
@@ -436,11 +452,11 @@ async function estimar(it) {
   if (!r.ok) throw { nota: 'reintentando' };
   let est;
   try {
-    est = L.leerEstimacion(await r.json());
+    est = (ejercicio ? L.leerEjercicio : L.leerEstimacion)(await r.json());
   } catch {
     throw { nota: 'respuesta inválida', final: true };
   }
-  if (!est.codigo) return est;
+  if (ejercicio || !est.codigo) return est;
   try { // si Open Food Facts no responde o no tiene el producto, queda lo de la IA
     const off = await fetch(L.urlOFF(est.codigo), { signal: AbortSignal.timeout(8000) });
     return (off.ok && L.conOFF(est, await off.json())) || est;
@@ -456,7 +472,7 @@ async function procesarCola() {
   const vistos = new Set();
   try {
     for (;;) { // vuelve a buscar en cada vuelta: toma lo que se anotó mientras otra estimaba
-      const it = items.find((i) => i.tipo === 'comida' && i.estado === 'pendiente' && !vistos.has(i));
+      const it = items.find((i) => (i.tipo === 'comida' || i.tipo === 'ejercicio') && i.estado === 'pendiente' && !vistos.has(i));
       if (!it) break;
       vistos.add(it);
       if (!it.foto && !it.texto && !it.correccion) { Object.assign(it, { estado: 'error', nota: 'sin foto ni texto' }); await guardar(it); continue; }
@@ -502,6 +518,7 @@ document.addEventListener('click', (e) => {
   else if (b.dataset.tiempo) { tiempoElegido = b.dataset.tiempo; render(); }
   else if (b.dataset.copiar) copiarComida(copiable);
   else if (b.dataset.vaso) ponerAgua(Number(b.dataset.vaso));
+  else if (b.dataset.ejercicio) abrirEjercicio();
   else if (b.dataset.ir) { diaOff = Number(b.dataset.ir); render(); }
   else if (b.dataset.hoy) { if (b.dataset.hoy === 'c') diaOff = 0; else semOff = 0; render(); }
   else if (b.dataset.id) abrirEditar(b.dataset.id);
@@ -750,6 +767,47 @@ async function anotarGasto(cat) {
   aviso(`${L.pesos(monto)} · ${cat}`, 4000, ['Deshacer', async () => { await borrar(g); render(); }]);
 }
 
+// ---------- ejercicio: lo escrito lo estima la IA con el peso; un número = esas kcal; los anteriores se repiten sin IA ----------
+function abrirEjercicio() {
+  const dlg = $('#editar');
+  const f = dlg.querySelector('form');
+  const previos = L.recientes(items, new Date(), 6, 'ejercicio');
+  f.innerHTML = `<label>¿Qué ejercicio hiciste?<input name="texto" placeholder="ej. trote 30 min" autocomplete="off" enterkeyhint="done"></label>` +
+    (previos.length ? `<div class="recientes en-dialogo">${previos.map((i) =>
+      `<button type="button" data-repe="${i.id}"><span>${esc(i.nombre)}</span><small>${L.miles(i.kcal)}</small></button>`).join('')}</div>` : '') +
+    '<div class="acciones"><button value="">Cancelar</button><button value="anotar" class="primario">Anotar</button></div>';
+  f.onkeydown = (e) => {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    e.preventDefault();
+    dlg.close('anotar');
+  };
+  f.onclick = (e) => {
+    const b = e.target.closest('[data-repe]');
+    if (b) { dlg.close(''); repetirEjercicio(b.dataset.repe); }
+  };
+  dlg.onclose = async () => {
+    const texto = f.texto.value.trim();
+    const accion = dlg.returnValue;
+    dlg.returnValue = '';
+    if (accion !== 'anotar' || !texto) return;
+    const n = L.kcalRapidas(texto);
+    const base = { id: crypto.randomUUID(), tipo: 'ejercicio', t: nuevaHora() };
+    await guardar(n ? { ...base, estado: 'ok', nota: '', nombre: 'Ejercicio', kcal: n, minutos: 0 }
+      : { ...base, texto, estado: 'pendiente', nota: 'estimando' });
+    render();
+    procesarCola();
+  };
+  dlg.showModal();
+}
+async function repetirEjercicio(id) {
+  const o = items.find((i) => i.id === id);
+  if (!o) return;
+  const it = { id: crypto.randomUUID(), tipo: 'ejercicio', t: nuevaHora(), estado: 'ok', nota: '', nombre: o.nombre, kcal: o.kcal, minutos: o.minutos || 0 };
+  await guardar(it);
+  render();
+  aviso(`${it.nombre} · ${L.miles(it.kcal)} kcal`, 4000, ['Deshacer', async () => { await borrar(it); render(); }]);
+}
+
 // ---------- editar ----------
 function abrirEditar(id) {
   const it = items.find((i) => i.id === id);
@@ -784,6 +842,15 @@ function abrirEditar(id) {
        <div class="acciones"><button value="borrar" class="peligro">Borrar</button>
          <button value="corregir">${it.estado === 'ok' ? 'Corregir' : 'Reintentar'}</button>
          <button value="guardar" class="primario">Guardar</button></div>`
+    : it.tipo === 'ejercicio'
+    ? `<label>Ejercicio<input name="nombre" value="${esc(it.nombre || it.texto || '')}"></label>
+       <div class="par"><label>kcal quemadas<input name="kcal" inputmode="numeric" value="${it.kcal ?? ''}"></label>
+         <label>Minutos<input name="minutos" inputmode="numeric" value="${it.minutos || ''}"></label></div>
+       ${campoHora}
+       <label>Corrección<input name="correccion" placeholder="ej. fueron 45 min" autocomplete="off"></label>
+       <div class="acciones"><button value="borrar" class="peligro">Borrar</button>
+         <button value="corregir">${it.estado === 'ok' ? 'Corregir' : 'Reintentar'}</button>
+         <button value="guardar" class="primario">Guardar</button></div>`
     : `<label>Monto<input name="monto" inputmode="numeric" value="${L.miles(it.monto)}"></label>
        <label>Categoría<select name="cat">${cats.map((c) => `<option${c === it.cat ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
        <label>Detalle<input name="detalle" value="${esc(it.detalle || '')}" autocomplete="off"></label>
@@ -815,6 +882,11 @@ function abrirEditar(id) {
       it.detalle = v.detalle.trim();
       await guardar(it);
       if (enExcel && L.lineaExcel(it) !== lineaAntes) aviso('En el Excel, borra la fila anterior', 6000);
+    } else if (accion === 'guardar' && it.tipo === 'ejercicio') {
+      it.nombre = v.nombre.trim() || it.nombre || it.texto;
+      it.minutos = L.leerMonto(v.minutos);
+      if (L.leerMonto(v.kcal)) Object.assign(it, { kcal: L.leerMonto(v.kcal), estado: 'ok', nota: '' }); // escrito a mano: listo
+      await guardar(it);
     } else if (accion === 'guardar') {
       it.nombre = v.nombre.trim() || it.nombre;
       if (manual && v.kcal !== '') {
@@ -1010,7 +1082,7 @@ $('#restaurar').addEventListener('change', async (e) => {
   const ids = new Set(items.map((i) => i.id));
   let n = 0;
   for (const it of lista) {
-    if (!it || typeof it.id !== 'string' || !['comida', 'gasto', 'peso', 'agua'].includes(it.tipo) || isNaN(new Date(it.t))) continue;
+    if (!it || typeof it.id !== 'string' || !['comida', 'gasto', 'peso', 'agua', 'ejercicio'].includes(it.tipo) || isNaN(new Date(it.t))) continue;
     if (ids.has(it.id)) continue; // lo que ya está en el teléfono manda
     if (it.tipo === 'comida' && it.estado !== 'ok') it.estado = 'error'; // sin foto no se puede estimar sola
     await guardar(it);
