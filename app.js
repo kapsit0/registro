@@ -1,6 +1,6 @@
 import * as L from './logica.js';
 
-const VERSION = '28';
+const VERSION = '29';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -177,7 +177,8 @@ function renderComida() {
         const porc = i.porcion && i.porcion !== 1 ? ` · ${L.fraccion(i.porcion)} porción` : '';
         const sub = i.estado === 'ok' ? `P${i.p} C${i.c} G${i.g}${porc}` : i.nota || 'estimando';
         const clase = i.estado === 'ok' ? '' : i.estado === 'error' ? 'error' : 'pendiente';
-        const mini = typeof i.foto === 'string' ? `<img class="miniatura" src="${esc(i.foto)}" alt="" onerror="this.remove()">` : ''; // solo mientras no se estima; si no se puede mostrar, nada
+        const src = i.mini || (typeof i.foto === 'string' ? i.foto : '');
+        const mini = src ? `<img class="miniatura" src="${esc(src)}" alt="" onerror="this.remove()">` : ''; // si no se puede mostrar, nada
         return cab + `<li class="${clase}" data-id="${i.id}"><span class="hora">${L.hora(new Date(i.t))}</span>${mini}` +
           `<span class="txt"><b>${esc(i.nombre || i.texto || 'Foto')}</b><small>${esc(sub)}</small></span>` +
           `<span class="num">${i.estado === 'ok' ? L.miles(i.kcal) : '…'}</span></li>`;
@@ -412,7 +413,12 @@ async function achicar(archivo) {
     // texto (data URL), no Blob: Safari en iPhone falla al guardar Blobs en IndexedDB
     const url64 = c.toDataURL('image/jpeg', 0.75);
     if (!url64.startsWith('data:image/jpeg')) throw new Error('no se pudo achicar');
-    return url64;
+    // miniatura cuadrada (centro) que queda en el diario cuando la foto grande se borra (~8 KB)
+    const m = document.createElement('canvas');
+    const lado = Math.min(img.naturalWidth, img.naturalHeight);
+    m.width = m.height = 128;
+    m.getContext('2d').drawImage(img, (img.naturalWidth - lado) / 2, (img.naturalHeight - lado) / 2, lado, lado, 0, 0, 128, 128);
+    return { foto: url64, mini: m.toDataURL('image/jpeg', 0.7) };
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -597,6 +603,7 @@ function copiaDe(o, t, tiempo) {
   const it = { id: crypto.randomUUID(), tipo: 'comida', t, tiempo, estado: 'ok', nota: '', nombre: o.nombre,
     alimentos: structuredClone(L.alimentosDe(o)), porcion: o.porcion || 1 };
   if (o.codigo) it.codigo = o.codigo; // para que un nuevo escaneo lo encuentre
+  if (o.mini) it.mini = o.mini;
   return Object.assign(it, L.totales(it));
 }
 
@@ -673,7 +680,7 @@ async function unaFoto(archivo, t) {
   await guardar(it);
   render();
   try {
-    it.foto = await achicar(archivo);
+    Object.assign(it, await achicar(archivo));
   } catch (err) {
     try { it.foto = await aDataURL(archivo); } // sin achicar: Gemini acepta la original (incluso HEIC), solo pesa más
     catch (err2) { Object.assign(it, { estado: 'error', nota: 'no se pudo leer la foto: ' + motivo(err2) }); await guardar(it); render(); return; }
@@ -1122,7 +1129,7 @@ async function compartir(archivos) {
 // .txt también el respaldo: la hoja de compartir acepta texto en todos lados, JSON no siempre.
 $('#guardar-icloud').addEventListener('click', async () => {
   const gastos = items.filter((i) => i.tipo === 'gasto').sort((a, b) => (a.t < b.t ? -1 : 1));
-  const sinFotos = items.map(({ foto, ...resto }) => resto);
+  const sinFotos = items.map(({ foto, mini, ...resto }) => resto); // fotos fuera: el respaldo es texto y pesaría MB
   const ok = await compartir([
     new File([gastos.map(L.lineaExcel).join('\n') + '\n'], 'gastos_app.txt', { type: 'text/plain' }),
     new File([JSON.stringify(sinFotos)], 'registro-respaldo.txt', { type: 'text/plain' }),

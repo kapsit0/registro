@@ -79,6 +79,11 @@ with sync_playwright() as p:
     k2 = int(pg.text_content("#c-kcal").replace(".", "")) - k1
     assert 100 < k2 < 250, k2
     print("foto:", pg.locator("#c-lista li[data-id]").nth(1).locator("b").inner_text(), k2, "kcal")
+    # v29: estimada, la foto grande se borra pero queda su miniatura en el diario
+    expect(pg.locator("#c-lista li[data-id]").nth(1).locator("img.miniatura")).to_have_count(1)
+    fotos = pg.evaluate("""() => new Promise(ok => { const r = indexedDB.open('registro'); r.onsuccess = () => {
+      const q = r.result.transaction('items').objectStore('items').getAll(); q.onsuccess = () => ok(q.result.filter(i => i.mini).map(i => [!!i.foto, i.mini.length])); }; })""")
+    assert len(fotos) == 1 and not fotos[0][0] and 1000 < fotos[0][1] < 30000, fotos
     pg.screenshot(path=OUT / "comida-claro.png")
 
     # gasto
@@ -145,7 +150,7 @@ with sync_playwright() as p:
     lineas = archivos["gastos_app.txt"].strip().split("\n")
     assert len(lineas) == 2 and lineas[0].endswith(";4500;Comida;almuerzo") and lineas[1].endswith(";2000;Hogar;"), lineas
     respaldo = json.loads(archivos["registro-respaldo.txt"])
-    assert len(respaldo) == 6 and not any("foto" in i for i in respaldo), [(i["tipo"], "foto" in i) for i in respaldo]
+    assert len(respaldo) == 6 and not any("foto" in i or "mini" in i for i in respaldo), [(i["tipo"], "foto" in i) for i in respaldo]
     expect(pg.locator("#version")).to_contain_text("guardado hoy")
     expect(pg.locator("#abrir-ajustes")).not_to_have_class(re.compile("punto"))
     respaldo_ruta = OUT / "respaldo.txt"; respaldo_ruta.write_text(archivos["registro-respaldo.txt"])
