@@ -80,6 +80,22 @@ assert.equal(L.sumar([{ kcal: 650 }, { kcal: '325' }, {}], 'kcal'), 975);
   assert.ok(L.cuerpoEjercicio({ texto: 'x' }).messages[0].content[0].text.includes('70 kg')); // sin peso
   assert.deepEqual(L.leerEjercicio({ choices: [{ message: { content: '{"nombre":"Trote suave","minutos":30,"kcal":301.6}' } }] }), { nombre: 'Trote suave', minutos: 30, kcal: 302 });
   assert.throws(() => L.leerEjercicio({ choices: [{ message: { content: '{"nombre":"x","minutos":0,"kcal":0}' } }] }));
+  // «¿Qué como?»: porción de lo que queda para esa comida
+  const m = { kcal: 2000, p: 140, c: 200, g: 60 };
+  const nada = { kcal: 0, p: 0, c: 0, g: 0 };
+  assert.deepEqual(L.objetivoComida(m, nada, 'Almuerzo'), { kcal: 840, p: 59, c: 84, g: 25 }); // 35 % × 1,2
+  assert.equal(L.objetivoComida(m, { kcal: 1500, p: 100, c: 150, g: 40 }, 'Almuerzo').kcal, 500); // no más de lo que queda
+  assert.equal(L.objetivoComida(m, { kcal: 900, p: 60, c: 90, g: 30 }, 'Cena').kcal, 1100); // la cena puede usar todo
+  assert.equal(L.objetivoComida(m, { kcal: 900, p: 60, c: 90, g: 30 }, 'Cena', 300).kcal, 1400); // + ejercicio
+  assert.equal(L.objetivoComida(m, { kcal: 1960, p: 150, c: 200, g: 60 }, 'Snack'), null);
+  assert.equal(L.objetivoComida(m, { kcal: 1000, p: 150, c: 100, g: 30 }, 'Cena').p, 0); // proteína ya cubierta
+  const sug = L.leerSugerencias({ choices: [{ message: { content: JSON.stringify({ opciones: [
+    { nombre: 'Pollo con arroz', alimentos: [{ nombre: 'pollo', gramos: 150, kcal: 250, proteina: 45, carbohidratos: 0, grasa: 7 }, { nombre: 'arroz', gramos: 150, kcal: 195, proteina: 4, carbohidratos: 42, grasa: 0 }] },
+    { nombre: 'vacía', alimentos: [] },
+    { nombre: 'Huevos', alimentos: [{ nombre: 'huevo', gramos: 100, kcal: 155, proteina: 13, carbohidratos: 1, grasa: 11 }] }] }) } }] });
+  assert.deepEqual(sug.map((s) => [s.nombre, s.kcal, s.p]), [['Pollo con arroz', 445, 49], ['Huevos', 155, 13]]); // la vacía se descarta
+  const cs = L.cuerpoSugerencias({ tiempo: 'Cena', obj: { kcal: 600, p: 40, c: 60, g: 20 }, frecuentes: ['Pan con palta'], evitar: ['Huevos'] });
+  assert.ok(/cena.*600 kcal.*Pan con palta.*No repitas: Huevos/s.test(cs.messages[0].content[0].text));
   const pe = (dia, kg, h = 8) => ({ tipo: 'peso', kg, t: new Date(2026, 10, dia, h).toISOString() });
   const lista = L.registrosPeso([pe(30, 75), pe(1, 80), pe(20, 76, 7), pe(20, 76.4, 9), { tipo: 'comida', t: pe(2, 1).t }]);
   assert.deepEqual(lista.map((p) => p.kg), [80, 76.4, 75]); // uno por día: el último de ese día

@@ -1,6 +1,6 @@
 import * as L from './logica.js';
 
-const VERSION = '27';
+const VERSION = '28';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -156,6 +156,7 @@ function renderComida() {
     }).join('')}</ul>` : ''));
   $('#c-metas').hidden = !m;
   $('#c-objetivo').hidden = !!m;
+  $('#c-sugerir').hidden = !m;
   if (m) poner($('#c-metas'), [['Proteína', 'p'], ['Carbos', 'c'], ['Grasa', 'g']].map(([n, k]) => {
     const v = L.sumar(ok, k);
     return `<div><span>${n}</span><b>${v}</b> / ${m[k]} g<i style="--p:${m[k] ? Math.min(100, (100 * v) / m[k]) : 0}%"></i></div>`;
@@ -294,6 +295,8 @@ function renderProgreso() {
     ['Promedio', con.length ? `<b>${L.miles(prom('kcal'))}</b> kcal` : '—'],
     ['A este ritmo', ritmo == null ? '—' : `<b>${ritmo > 0 ? '+' : ritmo < 0 ? '−' : ''}${L.kg1(Math.abs(ritmo))}</b>&nbsp;kg/sem`],
   ].map(([t, v]) => `<div><span>${t}</span>${v}</div>`).join(''));
+  // como el «si todos los días fueran como estos» de MyFitnessPal
+  $('#p-proyeccion').textContent = ritmo != null && ult ? `Si sigues así: ~${L.kg1(ult.kg + ritmo * 5)} kg en 5 semanas` : '';
   poner($('#p-semana'), graficoSemana(dias, m?.kcal || 0));
   $('#p-promedio').textContent = con.length
     ? `Promedio P ${prom('p')} · C ${prom('c')} · G ${prom('g')} g · ${con.length} de 7 días anotados` : 'Sin comidas en los últimos 7 días';
@@ -344,7 +347,8 @@ function cercano(e, svg, lista) {
 }
 $('#p-grafico').addEventListener('click', (e) => {
   const p = cercano(e, e.currentTarget, puntosPeso);
-  if (p) $('#p-detalle').textContent = `${L.etiquetaDia(new Date(p[2].t), new Date())} · ${L.kg1(p[2].kg)} kg`;
+  if (p) $('#p-detalle').innerHTML = `${L.etiquetaDia(new Date(p[2].t), new Date())} · ${L.kg1(p[2].kg)} kg` +
+    `<button type="button" class="enlace en-linea" data-borrar-peso="${esc(p[2].id)}">Borrar</button>`; // por si se anotó mal
 });
 $('#p-semana').addEventListener('click', (e) => {
   const c = cercano(e, e.currentTarget, columnas);
@@ -352,6 +356,16 @@ $('#p-semana').addEventListener('click', (e) => {
   const x = c[1];
   $('#p-dia').textContent = `${L.etiquetaDia(x.dia, new Date())} · ` + (x.n ? `${L.miles(x.kcal)} kcal · P ${x.p} C ${x.c} G ${x.g}` : 'nada anotado');
 });
+
+async function borrarPeso(id) {
+  const it = items.find((i) => i.id === id);
+  if (!it) return;
+  await borrar(it);
+  $('#p-detalle').textContent = '';
+  espejoAjustes();
+  render();
+  aviso(`${L.kg1(it.kg)} kg borrado`, 5000, ['Deshacer', async () => { await guardar(it); espejoAjustes(); render(); }]);
+}
 
 // un peso por día: anotar de nuevo hoy corrige el de hoy
 async function anotarPeso(kg) {
@@ -412,19 +426,8 @@ async function buscarProducto(codigo) {
   return L.deCodigo(codigo, await r.json().catch(() => ({})));
 }
 
-async function estimar(it) {
-  if (soloCodigo(it)) {
-    let est;
-    try { est = await buscarProducto(it.codigo); } catch { throw { nota: 'sin conexión' }; }
-    if (!est) throw { nota: 'no está en Open Food Facts', final: true }; // Corregir con texto lo estima la IA
-    return est;
-  }
-  const ejercicio = it.tipo === 'ejercicio';
-  const imagen = typeof it.foto === 'string' ? it.foto : it.foto ? await aDataURL(it.foto) : null; // Blob = versiones antiguas
-  const anterior = it.kcal == null ? '' : ejercicio ? `${it.nombre} · ${it.minutos} min · ${it.kcal} kcal` : L.describir(it);
-  const cuerpo = ejercicio
-    ? L.cuerpoEjercicio({ texto: it.texto, kg: pesoActual(), anterior, correccion: it.correccion })
-    : L.cuerpoEstimacion({ texto: it.texto, imagen, anterior, correccion: it.correccion });
+// Llamada a OpenRouter. Lanza { nota, final }: final = no sirve reintentar sola (queda en rojo hasta Reintentar).
+async function pedirIA(cuerpo) {
   let r;
   try {
     r = await fetch(L.URL_API, {
@@ -436,7 +439,6 @@ async function estimar(it) {
   } catch {
     throw { nota: 'sin conexión' };
   }
-  // 4xx = no sirve reintentar solo (clave, saldo, pedido): queda en rojo hasta que la persona toque Reintentar.
   if (r.status === 402) {
     // «in_flight»: hay saldo, pero no para varias a la vez; se reintenta sola. Lo demás es saldo agotado.
     const j = await r.json().catch(() => ({}));
@@ -450,9 +452,26 @@ async function estimar(it) {
     throw { nota: `error ${r.status}${msg ? ' · ' + msg : ''}`, final: true };
   }
   if (!r.ok) throw { nota: 'reintentando' };
+  return r.json().catch(() => { throw { nota: 'respuesta inválida', final: true }; });
+}
+
+async function estimar(it) {
+  if (soloCodigo(it)) {
+    let est;
+    try { est = await buscarProducto(it.codigo); } catch { throw { nota: 'sin conexión' }; }
+    if (!est) throw { nota: 'no está en Open Food Facts', final: true }; // Corregir con texto lo estima la IA
+    return est;
+  }
+  const ejercicio = it.tipo === 'ejercicio';
+  const imagen = typeof it.foto === 'string' ? it.foto : it.foto ? await aDataURL(it.foto) : null; // Blob = versiones antiguas
+  const anterior = it.kcal == null ? '' : ejercicio ? `${it.nombre} · ${it.minutos} min · ${it.kcal} kcal` : L.describir(it);
+  const cuerpo = ejercicio
+    ? L.cuerpoEjercicio({ texto: it.texto, kg: pesoActual(), anterior, correccion: it.correccion })
+    : L.cuerpoEstimacion({ texto: it.texto, imagen, anterior, correccion: it.correccion });
+  const resp = await pedirIA(cuerpo);
   let est;
   try {
-    est = (ejercicio ? L.leerEjercicio : L.leerEstimacion)(await r.json());
+    est = (ejercicio ? L.leerEjercicio : L.leerEstimacion)(resp);
   } catch {
     throw { nota: 'respuesta inválida', final: true };
   }
@@ -519,6 +538,7 @@ document.addEventListener('click', (e) => {
   else if (b.dataset.copiar) copiarComida(copiable);
   else if (b.dataset.vaso) ponerAgua(Number(b.dataset.vaso));
   else if (b.dataset.ejercicio) abrirEjercicio();
+  else if (b.dataset.borrarPeso) borrarPeso(b.dataset.borrarPeso);
   else if (b.dataset.ir) { diaOff = Number(b.dataset.ir); render(); }
   else if (b.dataset.hoy) { if (b.dataset.hoy === 'c') diaOff = 0; else semOff = 0; render(); }
   else if (b.dataset.id) abrirEditar(b.dataset.id);
@@ -766,6 +786,63 @@ async function anotarGasto(cat) {
   render();
   aviso(`${L.pesos(monto)} · ${cat}`, 4000, ['Deshacer', async () => { await borrar(g); render(); }]);
 }
+
+// ---------- «¿Qué como?»: 3 ideas para la comida elegida con lo que queda del día; tocar una = anotarla (ya viene estimada) ----------
+let sugeridas = null; // las últimas { clave, lista }: reabrir no vuelve a preguntar
+async function abrirSugerencias(otras = false) {
+  const m = metasActuales();
+  if (!m) return;
+  const tv = tiempoVisto();
+  const k = L.diaClave(diaVisto());
+  const delDia = items.filter((i) => i.estado === 'ok' && L.diaClave(new Date(i.t)) === k);
+  const comidas = delDia.filter((i) => i.tipo === 'comida');
+  const comido = { kcal: L.sumar(comidas, 'kcal'), p: L.sumar(comidas, 'p'), c: L.sumar(comidas, 'c'), g: L.sumar(comidas, 'g') };
+  const obj = L.objetivoComida(m, comido, tv, L.sumar(delDia.filter((i) => i.tipo === 'ejercicio'), 'kcal'));
+  const dlg = $('#editar');
+  const f = dlg.querySelector('form');
+  f.onkeydown = null; // lo que dejó abierto otra ventana no debe correr aquí
+  dlg.onclose = null;
+  f.innerHTML = `<div class="titulo">Ideas para ${tv.toLowerCase()}${obj ? ` · ~${L.miles(obj.kcal)} kcal` : ''}</div>` +
+    '<ul class="lista sugerencias"></ul><div class="acciones"><button value="">Cerrar</button>' +
+    (obj ? '<button type="button" data-otras="1">Otras ideas</button>' : '') + '</div>';
+  const ul = f.querySelector('ul');
+  const lugar = (txt) => { ul.innerHTML = `<li class="vacio">${esc(txt)}</li>`; };
+  f.onclick = (e) => {
+    if (e.target.closest('[data-otras]')) return abrirSugerencias(true);
+    const li = e.target.closest('[data-sug]');
+    if (!li || !sugeridas) return;
+    dlg.close();
+    anotarSugerencia(sugeridas.lista[li.dataset.sug]);
+  };
+  if (!dlg.open) dlg.showModal();
+  if (!obj) return lugar('Ya no te queda para esta comida');
+  const clave = `${k}|${tv}|${obj.kcal}`;
+  if (otras || sugeridas?.clave !== clave) {
+    if (!cfg.clave) return lugar('Falta la clave de OpenRouter (Ajustes)');
+    if (!navigator.onLine) return lugar('Sin conexión');
+    lugar('Pensando…');
+    const frecuentes = L.recientes(items, new Date(), 10, 'comida', '', tv).map((i) => i.nombre);
+    const evitar = otras && sugeridas ? sugeridas.lista.map((s) => s.nombre) : [];
+    try {
+      sugeridas = { clave, lista: L.leerSugerencias(await pedirIA(L.cuerpoSugerencias({ tiempo: tv, obj, frecuentes, evitar }))) };
+    } catch (e) {
+      return lugar(e.nota || 'No se pudo: ' + motivo(e));
+    }
+  }
+  ul.innerHTML = sugeridas.lista.map((s, i) => `<li data-sug="${i}"><span class="txt"><b>${esc(s.nombre)}</b>` +
+    `<small>P${s.p} C${s.c} G${s.g} · ${esc(s.alimentos.map((a) => `${a.nombre} ${a.gramos} g`).join(', '))}</small></span>` +
+    `<span class="num">${L.miles(s.kcal)}</span></li>`).join('');
+}
+async function anotarSugerencia(s) {
+  const t = nuevaHora();
+  const it = { id: crypto.randomUUID(), tipo: 'comida', t, tiempo: tiempoNuevo(t), estado: 'ok', nota: '', nombre: s.nombre,
+    alimentos: structuredClone(s.alimentos), porcion: 1 };
+  Object.assign(it, L.totales(it));
+  await guardar(it);
+  render();
+  aviso(`${it.nombre} · ${L.miles(it.kcal)} kcal`, 4000, ['Deshacer', async () => { await borrar(it); render(); }]);
+}
+$('#c-sugerir').addEventListener('click', () => abrirSugerencias());
 
 // ---------- ejercicio: lo escrito lo estima la IA con el peso; un número = esas kcal; los anteriores se repiten sin IA ----------
 function abrirEjercicio() {

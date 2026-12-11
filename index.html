@@ -61,6 +61,10 @@ header { display: flex; gap: 8px; align-items: center; }
 .macros i { display: block; height: 4px; border-radius: 2px; margin-top: 5px; background: linear-gradient(90deg, var(--acento) var(--p), var(--linea) var(--p)); }
 .enlace { display: block; margin: 4px auto 0; border: 0; background: none; color: var(--acento); font-size: 14px; font-weight: 600; padding: 6px 10px; }
 .titulo { font-size: 15px; font-weight: 600; margin-top: 4px; }
+.enlace.en-linea { display: inline; margin: 0 0 0 6px; padding: 2px 4px; }
+.sugerencias { margin-top: 0; }
+.sugerencias li[data-sug] { cursor: pointer; }
+.lista.sugerencias .txt small { white-space: normal; }
 .par { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
 .fecha.centro { justify-content: center; }
 .stats { margin-top: 18px; text-align: center; }
@@ -146,7 +150,7 @@ dialog {
   max-height: calc(100dvh - env(safe-area-inset-top) - 24px); overflow-y: auto; overscroll-behavior: contain;
 }
 dialog::backdrop { background: #0006; }
-dialog form { display: grid; gap: 12px; outline: none; } /* el foco va al formulario, no a un campo: así no se abre el teclado solo */
+dialog form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; outline: none; } /* minmax: un texto largo no ensancha la ventana */ /* el foco va al formulario, no a un campo: así no se abre el teclado solo */
 dialog label { display: grid; gap: 4px; font-size: 13px; color: var(--suave); }
 dialog label input, dialog label select { color: var(--tinta); font-size: 17px; width: 100%; min-width: 0; }
 .grid4 { display: grid; grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr)); gap: 8px; }
@@ -212,6 +216,7 @@ dialog .gramos input { width: 62px; height: 38px; padding: 0 8px; border-radius:
   <div class="sub" id="c-macros"></div>
   <div class="macros" id="c-metas" hidden></div>
   <button type="button" class="enlace" id="c-objetivo" hidden>Definir objetivo</button>
+  <button type="button" class="enlace" id="c-sugerir" hidden>¿Qué como?</button>
   <form id="c-form" class="fila" autocomplete="off">
     <input id="c-texto" placeholder="¿Qué comiste?" enterkeyhint="send" aria-label="Qué comiste">
     <label class="boton" id="c-camara" aria-label="Cámara">
@@ -259,6 +264,7 @@ dialog .gramos input { width: 62px; height: 38px; padding: 0 8px; border-radius:
   <svg id="p-grafico" class="grafico" viewBox="0 0 358 150" role="img" aria-label="Peso en el tiempo"></svg>
   <div class="sub" id="p-detalle"></div>
   <div class="macros stats" id="p-stats"></div>
+  <div class="sub" id="p-proyeccion"></div>
   <div class="fecha centro"><span class="etiqueta">Últimos 7 días</span></div>
   <svg id="p-semana" class="grafico" viewBox="0 0 358 130" role="img" aria-label="Calorías de los últimos 7 días"></svg>
   <div class="sub" id="p-dia"></div>

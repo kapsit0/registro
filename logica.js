@@ -71,15 +71,15 @@ export function cuerpoEjercicio({ texto, kg, anterior, correccion }) {
   };
 }
 export function leerEjercicio(respuesta) {
-  const j = JSON.parse(String(respuesta.choices[0].message.content).replace(/^\s*```(json)?|```\s*$/g, ''));
+  const j = jsonDe(respuesta);
   const n = (x) => Math.max(0, Math.round(Number(x) || 0));
   if (!(n(j.kcal) > 0)) throw new Error('sin kcal');
   return { nombre: String(j.nombre || 'Ejercicio').slice(0, 40), minutos: n(j.minutos), kcal: n(j.kcal) };
 }
 
-export function leerEstimacion(respuesta) {
-  const txt = String(respuesta.choices[0].message.content).replace(/^\s*```(json)?|```\s*$/g, '');
-  const j = JSON.parse(txt);
+const jsonDe = (respuesta) => JSON.parse(String(respuesta.choices[0].message.content).replace(/^\s*```(json)?|```\s*$/g, ''));
+// Un plato que entrega la IA (estimación o sugerencia) → { nombre, alimentos, porcion, kcal, p, c, g }.
+function plato(j) {
   const n = (x) => Math.max(0, Math.round(Number(x) || 0));
   const alimentos = (Array.isArray(j.alimentos) ? j.alimentos : []).map((a) => ({
     nombre: String(a.nombre || '').slice(0, 40),
@@ -92,9 +92,51 @@ export function leerEstimacion(respuesta) {
   }));
   if (!alimentos.length) throw new Error('sin alimentos');
   const est = { nombre: String(j.nombre || alimentos[0].nombre || 'Comida').slice(0, 60), alimentos, porcion: 1 };
+  return { ...est, ...totales(est) };
+}
+
+export function leerEstimacion(respuesta) {
+  const j = jsonDe(respuesta);
+  const est = plato(j);
   const codigo = String(j.codigo || '').replace(/\D/g, '');
   if (eanValido(codigo)) est.codigo = codigo;
-  return { ...est, ...totales(est) };
+  return est;
+}
+
+// «¿Qué como?»: cuánto le toca a esta comida de lo que queda del día (reparto típico; la cena puede usar todo lo que queda).
+export const REPARTO = { Desayuno: 0.25, Almuerzo: 0.35, Once: 0.15, Cena: 0.25, Snack: 0.1 };
+export function objetivoComida(m, comido, tiempo, quemadas = 0) {
+  const queda = { kcal: m.kcal + quemadas - comido.kcal, p: m.p - comido.p, c: m.c - comido.c, g: m.g - comido.g };
+  const tope = tiempo === 'Cena' ? queda.kcal : m.kcal * REPARTO[tiempo] * 1.2;
+  const kcal = Math.round(Math.min(queda.kcal, tope) / 10) * 10;
+  if (kcal < 80) return null; // ya no queda: nada que sugerir
+  const f = kcal / queda.kcal;
+  return { kcal, p: Math.max(0, Math.round(queda.p * f)), c: Math.max(0, Math.round(queda.c * f)), g: Math.max(0, Math.round(queda.g * f)) };
+}
+export function cuerpoSugerencias({ tiempo, obj, frecuentes = [], evitar = [] }) {
+  const texto = `Sugiere 3 opciones distintas de ${tiempo.toLowerCase()} para una persona en Chile. Cada opción debe sumar ` +
+    `cerca de ${obj.kcal} kcal sin pasarse, con alrededor de ${obj.p} g de proteína, ${obj.c} g de carbohidratos y ${obj.g} g de grasa. ` +
+    'Comidas simples y comunes en Chile, fáciles de preparar o comprar. ' +
+    (frecuentes.length ? `Usa de preferencia cosas que suele comer: ${frecuentes.join(', ')}. ` : '') +
+    (evitar.length ? `No repitas: ${evitar.join(', ')}. ` : '') +
+    'nombre: el plato, máximo 4 palabras en español. alimentos: cada alimento con su nombre corto, gramos (o ml), ' +
+    'y kcal y gramos de proteína, carbohidratos y grasa para esa cantidad. Cifras enteras.';
+  return {
+    models: MODELOS,
+    messages: [{ role: 'user', content: [{ type: 'text', text: texto }] }],
+    response_format: { type: 'json_schema', json_schema: { name: 'sugerencias', strict: true, schema: {
+      type: 'object',
+      properties: { opciones: { type: 'array', items: { type: 'object', properties: { nombre: { type: 'string' }, alimentos: { type: 'array', items: ALIMENTO } }, required: ['nombre', 'alimentos'] } } },
+      required: ['opciones'],
+    } } },
+    reasoning: { effort: 'low' },
+    max_tokens: 4096,
+  };
+}
+export function leerSugerencias(respuesta) {
+  const lista = (jsonDe(respuesta).opciones || []).flatMap((o) => { try { return [plato(o)]; } catch { return []; } });
+  if (!lista.length) throw new Error('sin opciones');
+  return lista.slice(0, 3);
 }
 
 // EAN-8, UPC-A (12) o EAN-13 con su dígito verificador: descarta dígitos mal leídos por la IA.
