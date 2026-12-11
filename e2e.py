@@ -61,13 +61,16 @@ with sync_playwright() as p:
     pg.on("pageerror", lambda e: errores.append(str(e)))
     pg.on("console", lambda m: m.type == "error" and errores.append(m.text))
     pg.goto(URL)
+    def agregar():  # v46: lo de anotar comida está en la hoja «Agregar» (desde el «+» del menú)
+        if not pg.locator("#agregar[open]").count():
+            pg.click("#abrir-mas"); pg.click("#mas [data-mas=comida]")
     pg.evaluate("c => localStorage.setItem('cfg', JSON.stringify({presupuesto: 30000, categorias: ['Comida','Combustible','Super','Hogar','Misc'], clave: c}))", CLAVE)
     pg.evaluate("navigator.serviceWorker.ready")
     pg.reload()
     assert pg.evaluate("!!navigator.serviceWorker.controller"), "service worker no controla la página"
 
     # comida por texto (IA real)
-    pg.fill("#c-texto", "1 plátano"); pg.press("#c-texto", "Enter")
+    agregar(); pg.fill("#c-texto", "1 plátano"); pg.press("#c-texto", "Enter")
     expect(pg.locator("#c-lista li[data-id] .num").first).not_to_have_text("…", timeout=30000)
     k1 = int(pg.text_content("#c-kcal").replace(".", ""))
     assert 60 < k1 < 200, k1
@@ -102,7 +105,7 @@ with sync_playwright() as p:
     pg.reload()
     expect(pg.locator("#g-quedan")).to_have_text("$ 23.500")
     pg.click("[data-tab=comida]")
-    pg.fill("#c-texto", "un yogurt natural"); pg.press("#c-texto", "Enter")
+    agregar(); pg.fill("#c-texto", "un yogurt natural"); pg.press("#c-texto", "Enter")
     expect(pg.locator("#c-lista li[data-id]").nth(2)).to_contain_text("sin conexión")
     pg.screenshot(path=OUT / "offline.png")
     ctx.set_offline(False)
@@ -158,11 +161,11 @@ with sync_playwright() as p:
     expect(pg.locator("#aviso")).to_contain_text("0 restaurados")  # ya estaban todos
     pg.click("#ajustes button[value=ok]")
     pg.click("[data-tab=gasto]")
-    expect(pg.locator("#g-por-cat")).to_have_text("Comida $ 4.500 · Hogar $ 2.000")
+    expect(pg.locator("#g-por-cat")).to_have_text(re.compile(r"^Comida\s*\$ 4.500\s*Hogar\s*\$ 2.000$"))
     pg.click("[data-tab=comida]")
 
     # porciones sin escribir: ½ del plato y menos de un alimento
-    pg.fill("#c-texto", "arroz con pollo"); pg.press("#c-texto", "Enter")
+    agregar(); pg.fill("#c-texto", "arroz con pollo"); pg.press("#c-texto", "Enter")
     fila = pg.locator("#c-lista li[data-id]", has_text="ollo")
     expect(fila.locator(".num")).not_to_have_text("…", timeout=30000)
     total = int(fila.locator(".num").inner_text().replace(".", ""))
@@ -214,20 +217,20 @@ with sync_playwright() as p:
     pg.evaluate(f"window.__barras = '{COCA}'")
     assert pg.evaluate("getComputedStyle(document.querySelector('#esc-sin')).display") == "none"  # v26: antes se veía siempre (.acciones pisaba hidden)
     t0 = time.time()
-    pg.click("#c-escanear")
+    agregar(); pg.click("#c-escanear")
     expect(pg.locator("#aviso")).to_contain_text("Coca-Cola · 154 kcal", timeout=15000)
     print(f"escáner: Coca-Cola en {time.time() - t0:.1f} s")
     expect(pg.locator("#escaner")).not_to_be_visible()
     expect(pg.locator("#c-lista li[data-id]")).to_have_count(n0 + 1)
     ctx.set_offline(True)
-    pg.click("#c-escanear")
+    pg.click("#abrir-mas"); pg.click("#mas [data-mas=codigo]")  # v46: también desde el menú «+»
     expect(pg.locator("#c-lista li[data-id]")).to_have_count(n0 + 2)
     expect(pg.locator("#aviso")).to_contain_text("Coca-Cola · 154 kcal")
     pg.click("#aviso button")
     expect(pg.locator("#c-lista li[data-id]")).to_have_count(n0 + 1)
     if MOTOR == "chrome":  # no está en Open Food Facts (simulado; en WebKit page.route no alcanza con el service worker)
         pg.evaluate(f"window.__barras = '{DESCONOCIDO}'")
-        pg.click("#c-escanear")  # sin internet: queda anotado y se busca al volver
+        agregar(); pg.click("#c-escanear")  # sin internet: queda anotado y se busca al volver
         fila = pg.locator("#c-lista li[data-id]", has_text=CODIGO_DESCONOCIDO)
         expect(fila).to_contain_text("sin conexión")
         def no_esta(route): route.fulfill(status=404, headers={"Access-Control-Allow-Origin": "*"}, content_type="application/json", body='{"status":0}')
@@ -236,7 +239,7 @@ with sync_playwright() as p:
         pg.evaluate("dispatchEvent(new Event('online'))")
         expect(fila).to_contain_text("no está en Open Food Facts", timeout=15000)
         fila.click(); pg.click("#editar button[value=borrar]")
-        pg.click("#c-escanear")  # con internet: lo dice ahí mismo y ofrece la foto de la etiqueta
+        agregar(); pg.click("#c-escanear")  # con internet: lo dice ahí mismo y ofrece la foto de la etiqueta
         expect(pg.locator("#esc-estado")).to_have_text("No está en Open Food Facts", timeout=15000)
         expect(pg.locator("#esc-sin")).to_be_visible()
         pg.screenshot(path=OUT / "escaner-no-esta.png")
@@ -248,16 +251,21 @@ with sync_playwright() as p:
     # v25: comida del día elegida a mano (aunque sea otra hora) y copiar la de ayer completa, sin IA
     def momento(h): return "Snack" if h < 5 else "Desayuno" if h < 11 else "Almuerzo" if h < 16 else "Once" if h < 20 else "Cena"
     ahora_t = momento(datetime.now().hour); otro = "Once" if ahora_t == "Snack" else "Snack"
-    expect(pg.locator(f"#c-tiempos [data-tiempo={ahora_t}]")).to_have_attribute("aria-pressed", "true")
+    agregar(); expect(pg.locator(f"#c-tiempos [data-tiempo={ahora_t}]")).to_have_attribute("aria-pressed", "true")  # desde el «+»: la de la hora
+    pg.keyboard.press("Escape"); expect(pg.locator("#agregar")).not_to_be_visible()
+    expect(pg.locator("#c-lista ul.tarjeta")).to_have_count(5)  # v46: las 5 comidas siempre, cada una con su «+ Agregar»
     ctx.set_offline(True)
     pg.click("[data-dia='-1']"); n_ayer = pg.locator("#c-lista li[data-id]").count()
-    pg.click(f"#c-tiempos [data-tiempo={otro}]")
     for nombre in ["látano", "Coca"]:
+        pg.click(f"#c-lista [data-agregar={otro}]")
+        expect(pg.locator(f"#c-tiempos [data-tiempo={otro}]")).to_have_attribute("aria-pressed", "true")
         pg.locator("#c-recientes button[data-rep]", has_text=nombre).first.click()
+        expect(pg.locator("#agregar")).not_to_be_visible()  # repetir cierra la hoja
     expect(pg.locator("#c-lista li[data-id]")).to_have_count(n_ayer + 2)
-    expect(pg.locator("#c-lista li.grupo").last).to_contain_text(re.compile(otro, re.I))
+    expect(pg.locator("#c-lista ul", has=pg.locator("li.grupo", has_text=otro)).locator("li[data-id]")).to_have_count(2)
     pg.click("#c-dia")
     n_hoy = pg.locator("#c-lista li[data-id]").count()
+    pg.click(f"#c-lista [data-agregar={otro}]")
     copiar = pg.locator("#c-recientes button[data-copiar]")
     expect(copiar).to_contain_text(f"{otro} de ayer")
     pg.screenshot(path=OUT / "v25-tiempos.png")
@@ -271,18 +279,18 @@ with sync_playwright() as p:
     pg.click("[data-dia='-1']")
     pg.locator("#c-lista li[data-id]", has_text="Coca").last.click()
     pg.select_option("#editar [name=tiempo]", ahora_t); pg.click("#editar button[value=guardar]")
-    expect(pg.locator("#c-lista li.grupo")).to_have_count(2)  # ayer: solo estas dos, ahora en comidas distintas
-    expect(pg.locator("#c-lista li.grupo", has_text=re.compile(ahora_t, re.I))).to_have_count(1)
+    expect(pg.locator("#c-lista ul:has(li[data-id])")).to_have_count(2)  # ayer: solo estas dos, ahora en comidas distintas
+    expect(pg.locator("#c-lista ul:has(li[data-id])", has=pg.locator("li.grupo", has_text=ahora_t))).to_have_count(1)
     for _ in range(2):
         pg.locator("#c-lista li[data-id]", has_text=re.compile("látano|Coca")).last.click(); pg.click("#editar button[value=borrar]")
     expect(pg.locator("#c-lista li[data-id]")).to_have_count(n_ayer)
-    pg.click("#c-dia"); pg.click(f"#c-tiempos [data-tiempo={ahora_t}]")
+    pg.click("#c-dia"); agregar(); pg.keyboard.press("Escape")  # desde el «+» vuelve a la comida de la hora
     ctx.set_offline(False)
     print(f"v25: {otro} elegido, copiado de ayer y movido ok")
 
     # clave mala → "clave inválida"; al pegar la buena (con texto alrededor) se reintenta sola
     pg.click("#abrir-ajustes"); pg.fill("#ajustes [name=clave]", "sk-or-v1-malo"); pg.click("#ajustes button[value=ok]")
-    pg.fill("#c-texto", "1 manzana"); pg.press("#c-texto", "Enter")
+    agregar(); pg.fill("#c-texto", "1 manzana"); pg.press("#c-texto", "Enter")
     fila = pg.locator("#c-lista li[data-id]", has_text="manzana")
     expect(fila).to_contain_text("clave inválida", timeout=30000)
     pg.click("#abrir-ajustes"); pg.fill("#ajustes [name=clave]", "Clave OpenRouter: " + CLAVE + " "); pg.click("#ajustes button[value=ok]")
@@ -295,7 +303,7 @@ with sync_playwright() as p:
     pg.click("[data-tab=comida]")
     n0 = pg.locator("#c-lista li[data-id]").count()
     k0 = int(pg.text_content("#c-kcal").replace(".", ""))
-    chip = pg.locator("#c-recientes button", has_text="látano")
+    agregar(); chip = pg.locator("#c-recientes button", has_text="látano")
     expect(chip).to_have_count(1)
     chip.click()
     expect(pg.locator("#c-lista li[data-id]")).to_have_count(n0 + 1)
@@ -315,7 +323,8 @@ with sync_playwright() as p:
     ctx.set_offline(False)
     pg.click("#abrir-ajustes"); pg.fill("#ajustes [name=meta]", "2000"); pg.click("#ajustes button[value=ok]")
     expect(pg.locator("#c-barra")).to_be_visible()
-    expect(pg.locator("#c-macros")).to_contain_text("quedan")
+    expect(pg.locator("#c-hero-txt")).to_have_text("quedan")
+    expect(pg.locator("#c-ecuacion")).to_be_visible()
     pg.screenshot(path=OUT / "v6-comida.png")
     # v26: objetivo desde el perfil (Mifflin-St Jeor): sin meta escrita, automática; macros en barras; el peso queda anotado
     pg.click("#abrir-ajustes")
@@ -328,7 +337,7 @@ with sync_playwright() as p:
     pg.click("#ajustes button[value=ok]")
     expect(pg.locator("#c-metas > div")).to_have_count(3)
     expect(pg.locator("#c-metas")).to_contain_text("/ 135 g")
-    expect(pg.locator("#c-macros")).to_contain_text(re.compile("quedan|sobre la meta"))
+    expect(pg.locator("#c-hero-txt")).to_have_text(re.compile("^(quedan|sobre la meta)$"))
     expect(pg.locator("#c-objetivo")).to_be_hidden()
     pg.screenshot(path=OUT / "v26-comida.png")
     pg.click("#abrir-ajustes"); expect(pg.locator("#ajustes [name=peso]")).to_have_value("75")
@@ -352,21 +361,22 @@ with sync_playwright() as p:
     expect(pg.locator("#p-stats")).to_contain_text(re.compile(r"Racha\s*[12] día"))
     assert pg.locator("#p-semana .columna").count() >= 1
     expect(pg.locator("#p-semana .meta")).to_have_count(1)
-    expect(pg.locator("#p-reparto")).to_contain_text(re.compile(r"^Reparto P \d+ % · C \d+ % · G \d+ % \(meta \d+ · \d+ · \d+\) · en la meta \d de \d días$"))  # v38
+    expect(pg.locator("#p-tabla")).to_contain_text(re.compile(r"Proteína\s*\d+ g/día \d+ % · meta \d+ %"))  # v38
+    expect(pg.locator("#p-tabla")).to_contain_text(re.compile(r"En la meta\s*\d de \d días"))
     caja = pg.locator("#p-semana").bounding_box()  # click con posición: primero lo trae a la vista (en WebKit iPhone queda abajo)
     pg.locator("#p-semana").click(position={"x": caja["width"] - 12, "y": caja["height"] / 2})
     expect(pg.locator("#p-dia")).to_contain_text(re.compile(r"^Hoy · [\d.]+ kcal"))
     # v41: 30 días — mismas columnas con datos, eje con números, promedios del período; se recuerda
     n_col = pg.locator("#p-semana .columna").count()
     pg.click("[data-rango='30']")
-    expect(pg.locator("#p-promedio")).to_contain_text("de 30 días anotados")
+    expect(pg.locator("#p-tabla")).to_contain_text(re.compile(r"Días anotados\s*\d+ de 30"))
     expect(pg.locator("#p-semana .columna")).to_have_count(n_col)
     expect(pg.locator("#p-semana text.hoy")).to_have_text(str(datetime.now().day))
     pg.locator("#p-semana").click(position={"x": caja["width"] - 4, "y": caja["height"] / 2})
     expect(pg.locator("#p-dia")).to_contain_text(re.compile(r"^Hoy · "))
     pg.screenshot(path=OUT / "v41-30dias.png")
     pg.reload(); expect(pg.locator("[data-rango='30']")).to_have_attribute("aria-pressed", "true")
-    pg.click("[data-rango='7']"); expect(pg.locator("#p-promedio")).to_contain_text("de 7 días anotados")
+    pg.click("[data-rango='7']"); expect(pg.locator("#p-tabla")).to_contain_text(re.compile(r"Días anotados\s*\d+ de 7"))
     caja = pg.locator("#p-grafico").bounding_box()
     pg.locator("#p-grafico").click(position={"x": 40, "y": caja["height"] / 2})
     expect(pg.locator("#p-detalle")).to_contain_text("77,2 kg")
@@ -386,11 +396,19 @@ with sync_playwright() as p:
     pg.click("[data-dia='-1']"); expect(pg.locator("#c-agua .lleno")).to_have_count(0)
     pg.click("#c-dia"); expect(pg.locator("#c-agua .lleno")).to_have_count(2)
     assert pg.locator("#c-agua").bounding_box()["height"] < 60, "los vasos no caben en una fila"
+    pg.click("#abrir-mas"); pg.click("#mas [data-mas=agua]")  # v46: menú «+»
+    expect(pg.locator("#c-agua .lleno")).to_have_count(3); expect(pg.locator("#aviso")).to_contain_text("Agua: 0,75 L")
+    pg.click("#aviso button"); expect(pg.locator("#c-agua .lleno")).to_have_count(2)
+    pg.click("#abrir-mas"); pg.click("#mas [data-mas=peso]")
+    expect(pg.locator("#progreso")).to_be_visible(); expect(pg.locator("#p-kg")).to_be_focused()
+    pg.click("#abrir-mas"); pg.click("#mas [data-mas=gasto]")
+    expect(pg.locator("#gasto")).to_be_visible(); expect(pg.locator("#g-monto")).to_be_focused()
+    pg.click("[data-tab=comida]")
     print("v26: agua ok")
     # v26: «300» = 300 kcal al tiro (sin IA ni internet); ★ favorito va primero en los recientes
     ctx.set_offline(True)
     n0 = pg.locator("#c-lista li[data-id]").count(); k0 = int(pg.text_content("#c-kcal").replace(".", ""))
-    pg.fill("#c-texto", "300"); pg.press("#c-texto", "Enter")
+    agregar(); pg.fill("#c-texto", "300"); pg.press("#c-texto", "Enter")
     expect(pg.locator("#c-lista li[data-id]")).to_have_count(n0 + 1)
     expect(pg.locator("#c-lista li.nuevo")).to_contain_text("Calorías rápidas")  # v34: destello en lo recién anotado
     expect(pg.locator("#c-kcal")).to_have_text(f"{k0 + 300:,}".replace(",", "."))
@@ -406,7 +424,7 @@ with sync_playwright() as p:
     expect(pg.locator("#c-recientes button.fav")).to_have_count(0)
     print("v26: kcal rápidas y favoritos ok")
     # v27: ejercicio — la IA lo estima con el peso y suma a lo que queda (como MyFitnessPal); un número = esas kcal; repetir sin IA
-    quedan = lambda: int(re.search(r"quedan ([\d.]+)", pg.text_content("#c-macros")).group(1).replace(".", ""))
+    quedan = lambda: int(pg.text_content("#c-hero").replace(".", "")) * (1 if pg.text_content("#c-hero-txt") == "quedan" else -1)
     q0 = quedan()
     pg.click("#c-ejercicio [data-ejercicio]")
     pg.fill("#editar [name=texto]", "trote 30 minutos"); pg.press("#editar [name=texto]", "Enter")
@@ -414,7 +432,7 @@ with sync_playwright() as p:
     expect(fila.locator(".num")).not_to_have_text("…", timeout=30000)
     quemadas = int(fila.locator(".num").inner_text().replace("−", "").replace(".", ""))
     assert 150 < quemadas < 600, quemadas
-    expect(pg.locator("#c-macros")).to_contain_text(f"+{quemadas:,}".replace(",", ".") + " por ejercicio")
+    expect(pg.locator("#c-ej")).to_have_text(f"{quemadas:,}".replace(",", "."))
     assert quedan() == q0 + quemadas, (q0, quemadas, quedan())
     print("ejercicio:", fila.inner_text().replace("\n", " | "))
     ctx.set_offline(True)
@@ -449,23 +467,29 @@ with sync_playwright() as p:
     ctx.set_offline(False)
     print("v28: sugerencias ok")
     # v31: plan del día (IA real) — una opción por cada comida que falta; tocarla la anota; «Quitar plan»
-    n0 = pg.locator("#c-lista li[data-id]").count()
-    pg.click("#c-sugerir"); pg.click("#editar [data-plan-dia]")
-    expect(pg.locator("#aviso")).to_contain_text("Plan listo", timeout=60000)
-    planes = pg.locator("#c-lista li.plan")
-    np_ = planes.count(); assert np_ >= 1
-    print("plan:", [t.replace("\n", " | ") for t in planes.all_inner_texts()])
-    pg.screenshot(path=OUT / "v31-plan.png", full_page=True)
-    planes.first.click()
-    expect(pg.locator("#c-lista li[data-id]")).to_have_count(n0 + 1)
-    expect(planes).to_have_count(np_ - 1)
-    pg.click("#aviso button")
-    expect(planes).to_have_count(np_); expect(pg.locator("#c-lista li[data-id]")).to_have_count(n0)
-    pg.click("#c-sugerir"); expect(pg.locator("#editar [data-plan-dia]")).to_have_text("Quitar plan")
-    pg.click("#editar [data-plan-dia]"); expect(planes).to_have_count(0)
-    pg.click("#aviso button"); expect(planes).to_have_count(np_)  # deshacer
-    pg.click("#c-sugerir"); pg.click("#editar [data-plan-dia]"); expect(planes).to_have_count(0)
-    print("v31: plan del día ok")
+    if momento(datetime.now().hour) == "Cena":  # de noche, con la cena ya anotada, no queda nada que planificar
+        pg.click("#c-sugerir"); pg.click("#editar [data-plan-dia]")
+        expect(pg.locator("#editar .vacio")).to_have_text("No quedan comidas por planificar hoy")
+        pg.click("#editar button[value='']")
+        print("v31: de noche no planifica ok")
+    else:
+        n0 = pg.locator("#c-lista li[data-id]").count()
+        pg.click("#c-sugerir"); pg.click("#editar [data-plan-dia]")
+        expect(pg.locator("#aviso")).to_contain_text("Plan listo", timeout=60000)
+        planes = pg.locator("#c-lista li.plan")
+        np_ = planes.count(); assert np_ >= 1
+        print("plan:", [t.replace("\n", " | ") for t in planes.all_inner_texts()])
+        pg.screenshot(path=OUT / "v31-plan.png", full_page=True)
+        planes.first.click()
+        expect(pg.locator("#c-lista li[data-id]")).to_have_count(n0 + 1)
+        expect(planes).to_have_count(np_ - 1)
+        pg.click("#aviso button")
+        expect(planes).to_have_count(np_); expect(pg.locator("#c-lista li[data-id]")).to_have_count(n0)
+        pg.click("#c-sugerir"); expect(pg.locator("#editar [data-plan-dia]")).to_have_text("Quitar plan")
+        pg.click("#editar [data-plan-dia]"); expect(planes).to_have_count(0)
+        pg.click("#aviso button"); expect(planes).to_have_count(np_)  # deshacer
+        pg.click("#c-sugerir"); pg.click("#editar [data-plan-dia]"); expect(planes).to_have_count(0)
+        print("v31: plan del día ok")
     # v32: nutricionista — pregunta libre con los datos del día (IA real); Intro pregunta, no cierra
     pg.click("#c-sugerir")
     pg.fill("#editar [name=pregunta]", "¿Me alcanza para una pizza familiar entera?"); pg.press("#editar [name=pregunta]", "Enter")
@@ -520,13 +544,15 @@ with sync_playwright() as p:
     print("v37: racha ok")
     # v39: ☆ en el encabezado guarda la comida entera → chip ★ que la anota de un toque; se quita en Ajustes
     pg.screenshot(path=OUT / "v39-guardar.png")
+    guardar_t = pg.locator("#c-lista [data-guardar-t]").first.get_attribute("data-guardar-t")
     pg.locator("#c-lista [data-guardar-t]").first.click()
     expect(pg.locator("#aviso")).to_contain_text("Guardada:")
+    partes = int(re.search(r"con (\d+) cosas", pg.text_content("#aviso")).group(1))
+    n0 = pg.locator("#c-lista li[data-id]").count()
+    pg.click(f"#c-lista [data-agregar={guardar_t}]")  # v46: sale en la hoja de esa comida (no depende de la hora)
     combo = pg.locator("#c-recientes [data-combo]")
     expect(combo).to_have_count(1)
     expect(combo).to_have_class(re.compile("fav"))
-    n0 = pg.locator("#c-lista li[data-id]").count()
-    partes = int(re.search(r"con (\d+) cosas", pg.text_content("#aviso")).group(1))
     combo.click()
     expect(pg.locator("#c-lista li[data-id]")).to_have_count(n0 + partes)
     pg.click("#aviso button"); expect(pg.locator("#c-lista li[data-id]")).to_have_count(n0)
@@ -564,7 +590,7 @@ with sync_playwright() as p:
 
     # v13: al escribir se busca lo ya anotado (sin IA), Intro en editar = Guardar (antes tocaba Borrar)
     n0 = pg.locator("#c-lista li[data-id]").count()
-    pg.fill("#c-texto", "PLATANO")
+    agregar(); pg.fill("#c-texto", "PLATANO")
     expect(pg.locator("#c-recientes button")).to_have_count(1)
     pg.click("#c-recientes button")
     expect(pg.locator("#c-texto")).to_have_value("")
@@ -573,7 +599,7 @@ with sync_playwright() as p:
     expect(pg.locator("#c-lista li[data-id]")).to_have_count(n0)
     # v19: escribir tal cual algo ya anotado lo repite sin IA (sin internet queda listo al tiro, no «sin conexión»)
     ctx.set_offline(True)
-    pg.fill("#c-texto", " 1 PLÁTANO"); pg.press("#c-texto", "Enter")
+    agregar(); pg.fill("#c-texto", " 1 PLÁTANO"); pg.press("#c-texto", "Enter")
     expect(pg.locator("#c-lista li[data-id]")).to_have_count(n0 + 1)
     expect(pg.locator("#c-lista li[data-id] .num").last).not_to_have_text("…")
     expect(pg.locator("#c-texto")).to_have_value("")
@@ -608,7 +634,7 @@ with sync_playwright() as p:
     # v15: repetir en otro día lo dice; al volver a la app tras >5 min, vuelve a Hoy
     pg.click("[data-dia='-1']"); expect(pg.locator("#c-dia")).to_have_text("Ayer")
     expect(pg.locator("#c-texto")).to_have_attribute("placeholder", "¿Qué comiste ayer?")  # v16
-    pg.locator("#c-recientes button").first.click()
+    agregar(); pg.locator("#c-recientes button").first.click()
     expect(pg.locator("#aviso")).to_contain_text("· ayer")
     pg.click("#aviso button")
     pg.evaluate("""() => { const real = Date.now; const oculta = (v) => Object.defineProperty(document, 'hidden', { value: v, configurable: true });
@@ -620,6 +646,8 @@ with sync_playwright() as p:
     # abrir un registro o Ajustes no enfoca un campo (en el iPhone abría el teclado encima de las porciones)
     pg.locator("#c-lista li[data-id]").first.click()
     assert pg.evaluate("document.activeElement.tagName") == "FORM"
+    pg.keyboard.press("Escape")
+    agregar(); assert pg.evaluate("document.activeElement.tagName") == "DIV"  # v46: la hoja tampoco abre el teclado sola
     pg.keyboard.press("Escape")
     pg.click("#abrir-ajustes")
     assert pg.evaluate("document.activeElement.tagName") == "FORM"
@@ -678,7 +706,7 @@ with sync_playwright() as p:
             route.fulfill(status=402, headers=cors, content_type="application/json",
                           body=json.dumps({"error": {"code": 402, "message": "in flight", "metadata": {"reason": "in_flight_budget_exhausted"}}}))
         pg.route(API, en_vuelo)
-        pg.fill("#c-texto", "1 kiwi"); pg.press("#c-texto", "Enter")
+        agregar(); pg.fill("#c-texto", "1 kiwi"); pg.press("#c-texto", "Enter")
         fila = pg.locator("#c-lista li[data-id]", has_text="kiwi")
         expect(fila).to_contain_text("reintentando")
         expect(fila).not_to_have_class(re.compile("error"))

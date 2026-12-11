@@ -53,7 +53,7 @@ with sync_playwright() as p:
     pg.click("#novedades button.primario")
     # hoy: 270+80 + (330+160)·0,75 + 190 + 450 = 1.358 kcal; grupos por la hora; la de las 02:10 (antes «Noche») va a Snack
     expect(pg.locator("#c-kcal")).to_have_text("1.358")
-    grupos = pg.locator("#c-lista li.grupo span:first-child").all_inner_texts()
+    grupos = pg.locator("#c-lista ul:has(li[data-id]) li.grupo span:first-child").all_inner_texts()  # v46: las vacías también salen
     assert [g.lower() for g in grupos] == ["desayuno", "almuerzo", "snack"], grupos
     expect(pg.locator("#c-lista li[data-id]")).to_have_count(5)
     expect(pg.locator("#c-metas > div")).to_have_count(3)  # meta escrita a mano → metas 20/50/30
@@ -65,6 +65,7 @@ with sync_playwright() as p:
     pg.click("#editar button[value=guardar]")
     expect(pg.locator("#c-kcal")).to_have_text("1.133")
     # repetir desde los recientes (sin IA) y deshacer
+    pg.click("#abrir-mas"); pg.click("#mas [data-mas=comida]")  # v46: hoja «Agregar»
     pg.locator("#c-recientes [data-rep]", has_text="Pan con palta").first.click()
     expect(pg.locator("#c-kcal")).to_have_text("1.483"); pg.click("#aviso button"); expect(pg.locator("#c-kcal")).to_have_text("1.133")
     # gastos intactos y el Excel con el mismo formato

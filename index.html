@@ -29,33 +29,63 @@ html { background: var(--fondo); }
 body {
   margin: 0 auto; max-width: 520px; background: var(--fondo); color: var(--tinta);
   font: 17px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  padding: calc(env(safe-area-inset-top) + 10px) 16px calc(env(safe-area-inset-bottom) + 28px);
+  padding: calc(env(safe-area-inset-top) + 6px) 16px calc(env(safe-area-inset-bottom) + 96px); /* abajo: el menú fijo */
   -webkit-user-select: none; user-select: none; overflow-x: clip; /* la animación de deslizar no ensancha la página */
 }
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
-header { display: flex; gap: 8px; align-items: center; }
+/* menú de abajo, como en las apps de calorías: pestañas + «+» para anotar cualquier cosa */
+.menu {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: grid; grid-template-columns: repeat(5, 1fr); align-items: center;
+  max-width: 520px; margin: 0 auto; padding: 6px 8px calc(env(safe-area-inset-bottom) + 6px);
+  background: var(--fondo); border-top: 1px solid var(--linea);
+}
+.menu button { border: 0; background: none; display: grid; justify-items: center; gap: 2px; padding: 4px 0; font-size: 11px; font-weight: 600; color: var(--suave); position: relative; }
+.menu button svg { width: 24px; height: 24px; }
+.menu button[aria-current] { color: var(--acento); }
+.menu .mas { justify-self: center; width: 52px; height: 52px; border-radius: 50%; background: var(--acento); color: var(--sobre-acento); place-items: center; padding: 0; box-shadow: 0 2px 8px #0003; }
+.menu .mas svg { width: 26px; height: 26px; }
 .seg { flex: 1; display: flex; background: var(--linea); border-radius: 10px; padding: 2px; }
 .seg button { flex: 1; border: 0; background: none; padding: 7px 0; border-radius: 8px; font-size: 15px; font-weight: 600; color: var(--suave); }
-.seg button[aria-selected="true"], .seg button[aria-pressed="true"] { background: var(--tarjeta); color: var(--tinta); box-shadow: 0 1px 2px #0002; }
+.seg button[aria-pressed="true"] { background: var(--tarjeta); color: var(--tinta); box-shadow: 0 1px 2px #0002; }
 .tiempos { margin-top: 10px; }
 .tiempos button { font-size: 13px; padding: 6px 0; }
-#abrir-ajustes { position: relative; }
-#abrir-ajustes.punto::after { content: ""; position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--peligro); }
+#abrir-ajustes.punto::after { content: ""; position: absolute; top: 3px; left: calc(50% + 8px); width: 8px; height: 8px; border-radius: 50%; background: var(--peligro); }
 .banner { margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--peligro); color: var(--peligro); font-size: 14px; }
 .icono { width: 40px; height: 40px; border: 0; background: none; display: grid; place-items: center; color: var(--suave); padding: 0; flex: none; }
 .icono svg { width: 22px; height: 22px; }
-.fecha { display: flex; align-items: center; justify-content: space-between; margin: 18px 0 2px; color: var(--suave); font-size: 15px; }
+.fecha { display: flex; align-items: center; justify-content: space-between; margin: 4px 0 2px; color: var(--suave); font-size: 15px; min-height: 32px; }
+.fecha .etiqueta, .fecha h1 { width: auto; margin: 0; font-size: 17px; font-weight: 700; color: var(--tinta); }
+/* bloques de cada pantalla: lo que va junto, en una tarjeta */
+.tarjeta { background: var(--tarjeta); border-radius: 16px; padding: 0 14px; margin-top: 12px; }
+.tarjeta.panel { padding: 16px 14px 14px; }
+.cabeza { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 16px; font-weight: 650; }
+.cabeza small { font-size: 14px; font-weight: 500; color: var(--suave); font-variant-numeric: tabular-nums; }
+.ecuacion { display: flex; align-items: start; justify-content: space-between; margin: 12px 0 0; text-align: center; font-variant-numeric: tabular-nums; }
+.ecuacion div { flex: 1; display: grid; gap: 1px; }
+.ecuacion b { font-size: 17px; font-weight: 650; }
+.ecuacion span { font-size: 12px; color: var(--suave); }
+.ecuacion i { font-style: normal; color: var(--suave); padding-top: 1px; }
+.tabla { margin-top: 10px; font-size: 15px; font-variant-numeric: tabular-nums; }
+.tabla div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid var(--linea); }
+.tabla span { color: var(--suave); }
+.tabla b { font-weight: 600; text-align: right; }
+.tabla small { color: var(--suave); font-weight: 500; font-size: 13px; }
+.por-cat { margin-top: 12px; display: grid; gap: 10px; font-size: 15px; font-variant-numeric: tabular-nums; }
+.por-cat:empty { display: none; }
+.por-cat div { display: grid; grid-template-columns: 1fr auto; row-gap: 5px; }
+.por-cat b { font-weight: 600; }
+.por-cat i { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--acento) var(--p), var(--linea) var(--p)); }
 .fecha button { border: 0; background: none; font-size: 24px; line-height: 1; width: 44px; height: 32px; color: var(--suave); }
 .fecha button:disabled { opacity: .25; }
 .cifra { text-align: center; font-size: 52px; font-weight: 700; letter-spacing: -1px; font-variant-numeric: tabular-nums; line-height: 1.1; }
 .cifra small { font-size: 20px; font-weight: 600; color: var(--suave); letter-spacing: 0; }
 .cifra.negativo { color: var(--peligro); }
 .sub { text-align: center; color: var(--suave); font-size: 14px; min-height: 19px; margin-top: 2px; }
-.barra { height: 6px; border-radius: 3px; background: var(--linea); margin: 10px 24px 0; overflow: hidden; }
+.barra { height: 6px; border-radius: 3px; background: var(--linea); margin: 12px 0 0; overflow: hidden; }
 .barra i { display: block; height: 100%; background: var(--acento); border-radius: 3px; width: 0; transition: width .25s; }
 .barra.negativo i { background: var(--peligro); }
-.macros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 12px 24px 0; font-size: 13px; color: var(--suave); font-variant-numeric: tabular-nums; }
+.macros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--linea); font-size: 13px; color: var(--suave); font-variant-numeric: tabular-nums; }
 .macros span { display: block; }
 .macros b { color: var(--tinta); font-weight: 600; font-size: 15px; }
 .macros .sobre b, #c-micros .sobre { color: var(--peligro); }
@@ -76,9 +106,9 @@ header { display: flex; gap: 8px; align-items: center; }
 .respuesta { margin: 0; font-size: 15px; line-height: 1.4; white-space: pre-wrap; -webkit-user-select: text; user-select: text; }
 .par { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
 .fecha.centro { justify-content: center; }
-.rango { margin: 22px 60px 0; }
+.rango { flex: 0 0 150px; }
 .rango button { font-size: 13px; padding: 5px 0; }
-.stats { margin-top: 18px; text-align: center; }
+.stats { margin: 0; padding: 0; border: 0; text-align: center; }
 .stats b { font-size: 17px; }
 .grafico { display: block; width: 100%; height: auto; margin-top: 14px; overflow: visible; touch-action: manipulation; cursor: pointer; } /* Safari en iPhone no manda el toque a lo que no parece tocable */
 .grafico text { fill: var(--suave); font-size: 11px; font-variant-numeric: tabular-nums; }
@@ -90,22 +120,19 @@ header { display: flex; gap: 8px; align-items: center; }
 .grafico .columna { fill: var(--acento); }
 .grafico .sel { fill: var(--tinta); }
 #p-detalle, #p-dia { min-height: 19px; color: var(--tinta); }
-.agua { display: flex; align-items: center; gap: 8px; margin-top: 14px; padding: 0 2px; font-size: 13px; font-weight: 600; color: var(--suave); }
-.agua > span:first-child { text-transform: uppercase; letter-spacing: .4px; width: 48px; flex: none; }
+.agua { display: flex; align-items: center; gap: 8px; padding: 8px 14px; }
+.agua > span:first-child { width: 58px; flex: none; font-size: 16px; font-weight: 650; }
 .vasos { display: flex; flex-wrap: wrap; flex: 1; }
 .vasos button { width: 32px; height: 40px; border: 0; background: none; padding: 0; color: var(--suave); display: grid; place-items: center; }
 .vasos svg { width: 18px; height: 22px; }
 .vasos path { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
 .vasos .lleno { color: var(--acento); }
 .vasos .lleno path { fill: currentColor; }
-.agua .enlace { margin: 0 0 0 auto; }
-#c-ejercicio .agua { min-height: 40px; }
-#c-ejercicio .agua > span:first-child { width: auto; }
-#c-ejercicio .lista { margin-top: 0; }
 .recientes.en-dialogo { margin: 0; padding: 0; flex-wrap: wrap; overflow: visible; }
-.agua small { display: block; font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; text-transform: none; letter-spacing: 0; }
+.agua small { display: block; font-size: 13px; font-weight: 500; color: var(--suave); font-variant-numeric: tabular-nums; }
 .fila { display: flex; gap: 8px; margin-top: 18px; }
 .fila input { flex: 1; min-width: 0; }
+.fila.sin-margen { margin-top: 0; }
 input, select {
   height: 48px; border: 1px solid var(--linea); border-radius: 12px; background: var(--tarjeta);
   padding: 0 14px; outline: none; -webkit-user-select: text; user-select: text;
@@ -131,7 +158,6 @@ input:focus, select:focus { border-color: var(--acento); }
 .estrella { width: 48px; height: 48px; flex: none; border: 1px solid var(--linea); border-radius: 12px; background: none; font-size: 22px; color: var(--acento); }
 .recientes button small { color: var(--suave); margin-left: 5px; font-size: 13px; flex: none; }
 #c-barra { margin-top: 8px; }
-.fecha .etiqueta { width: auto; font-size: 15px; color: var(--suave); }
 .semana { display: grid; grid-template-columns: repeat(7, 1fr); margin: 2px 4px 8px; }
 .semana button { border: 0; background: none; display: grid; grid-template-rows: auto 22px; justify-items: center; gap: 3px; padding: 4px 0; font-size: 12px; color: var(--suave); }
 .semana i { width: 7px; height: 7px; border-radius: 4px; background: var(--linea); align-self: end; }
@@ -143,6 +169,8 @@ input:focus, select:focus { border-color: var(--acento); }
 .chips button { height: 44px; padding: 0 16px; border-radius: 22px; border: 1px solid var(--linea); background: var(--tarjeta); font-weight: 600; font-size: 15px; }
 .chips.listo button { border-color: var(--acento); color: var(--acento); }
 .lista { list-style: none; margin: 18px 0 0; padding: 0; }
+.lista.tarjeta { margin-top: 12px; padding: 0 14px; }
+.lista.tarjeta li:last-child { border-bottom: 0; }
 .lista li { display: flex; align-items: center; gap: 12px; padding: 11px 2px; border-bottom: 1px solid var(--linea); }
 .lista .hora { color: var(--suave); font-size: 14px; width: 48px; flex: none; font-variant-numeric: tabular-nums; }
 .lista .txt { flex: 1; min-width: 0; }
@@ -153,12 +181,16 @@ input:focus, select:focus { border-color: var(--acento); }
 .lista .num { font-weight: 600; font-variant-numeric: tabular-nums; }
 .lista .pendiente .num { color: var(--suave); }
 .lista .error small { color: var(--peligro); }
-.lista li.grupo { justify-content: space-between; padding: 16px 2px 4px; font-size: 13px; font-weight: 600; color: var(--suave); text-transform: uppercase; letter-spacing: .4px; }
-.lista li.grupo:first-child { padding-top: 4px; }
+.lista li.grupo { justify-content: space-between; padding: 14px 0 8px; font-size: 16px; font-weight: 650; border-bottom-color: var(--linea); }
+.lista li.grupo small { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.lista li.agregar { padding: 0; }
+.lista li.grupo:has(+ li.agregar) { border-bottom: 0; padding-bottom: 0; } /* comida vacía: sin raya de más */
+.lista li.agregar button { border: 0; background: none; color: var(--acento); font-weight: 600; font-size: 15px; height: 46px; padding: 0; display: flex; align-items: center; gap: 6px; }
+.lista li.agregar svg { width: 18px; height: 18px; }
 .lista li[data-id] { cursor: pointer; }
-.guardar-comida { border: 0; background: none; color: var(--acento); font-size: 16px; padding: 0 8px; margin: -6px 2px -6px 0; min-height: 28px; }
-#combos { display: grid; gap: 8px; }
-#combos:empty { display: none; }
+.guardar-comida { border: 0; background: none; color: var(--acento); padding: 0 10px; margin: -8px 0; height: 36px; display: inline-grid; place-items: center; vertical-align: middle; }
+.guardar-comida svg { width: 18px; height: 18px; }
+#combos { display: contents; }
 .combo { display: flex; align-items: center; gap: 8px; font-size: 15px; color: var(--tinta); }
 .combo span { flex: 1; min-width: 0; }
 .combo small { display: block; color: var(--suave); font-size: 13px; }
@@ -167,6 +199,7 @@ input:focus, select:focus { border-color: var(--acento); }
 .lista li.plan .hora { color: var(--acento); font-weight: 600; }
 .lista li.plan .txt b, .lista li.plan .num { color: var(--suave); }
 .vacio { text-align: center; color: var(--suave); padding: 28px 0; font-size: 15px; }
+.lista li.vacio { justify-content: center; border-bottom: 0; }
 dialog {
   border: 0; border-radius: 18px; padding: 18px 16px 16px; background: var(--tarjeta); color: var(--tinta);
   width: calc(100% - 16px); max-width: 520px; margin: calc(env(safe-area-inset-top) + 12px) auto auto; box-shadow: 0 4px 24px #0003;
@@ -210,8 +243,34 @@ dialog .gramos input { width: 62px; height: 38px; padding: 0 8px; border-radius:
 .acciones .primario { background: var(--acento); color: var(--sobre-acento); border: 0; }
 .acciones .peligro { color: var(--peligro); }
 .pie { text-align: center; color: var(--suave); font-size: 12px; }
+.pie:empty, #c-hero-txt:empty, #c-macros:empty, #p-proyeccion:empty { display: none; } /* vacías no dejan hueco en la tarjeta */
+/* hoja «Agregar»: lo de anotar comida, con lo ya anotado en lista para repetir de un toque */
+#agregar > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; outline: none; }
+#agregar .cabeza { margin: -2px 0 0; }
+#agregar .cabeza button, .cabeza-hoja button { border: 0; background: none; color: var(--acento); font-weight: 600; font-size: 16px; padding: 6px 0 6px 12px; }
+#agregar .tiempos, #agregar .fila { margin: 0; }
+#agregar .recientes { flex-direction: column; gap: 0; overflow: visible; margin: 0; padding: 0; }
+#agregar .recientes:not(:empty)::before { content: "Repetir"; font-size: 13px; font-weight: 600; color: var(--suave); padding: 2px 0 4px; }
+#agregar .recientes button { max-width: none; height: 48px; padding: 0 2px; border: 0; border-bottom: 1px solid var(--linea); border-radius: 0; font-size: 16px; }
+#agregar .recientes button:last-child { border-bottom: 0; }
+#agregar .recientes button span { flex: 1; text-align: left; }
+#agregar .recientes button::before { width: 22px; flex: none; text-align: left; }
+/* menú «+»: sale desde abajo, junto al botón */
+#mas { margin: auto auto calc(env(safe-area-inset-bottom) + 76px); padding: 12px; }
+#mas form { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+#mas button { border: 0; border-radius: 14px; background: var(--fondo); height: 84px; display: grid; place-items: center; align-content: center; gap: 6px; font-size: 14px; font-weight: 600; }
+#mas button svg { width: 26px; height: 26px; color: var(--acento); }
+/* Ajustes agrupado como en el iPhone: cada tema en su bloque, «Listo» siempre a mano arriba */
+#ajustes { background: var(--fondo); padding-top: 0; }
+.cabeza-hoja { position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; margin: 0 -16px; padding: 12px 16px 8px; background: var(--fondo); }
+.cabeza-hoja b { font-size: 17px; }
+.cabeza-hoja button { justify-self: end; }
+.grupo-t { margin: 8px 4px -6px; font-size: 13px; font-weight: 600; color: var(--suave); }
+.bloque { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; background: var(--tarjeta); border-radius: 14px; padding: 12px; }
+.bloque .pie { margin-top: -4px; }
+.bloque .acciones { margin: 0; }
 #aviso {
-  position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 24px); transform: translate(-50%, 20px);
+  position: fixed; z-index: 6; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 80px); /* sobre el menú */ transform: translate(-50%, 20px);
   background: var(--tinta); color: var(--fondo); padding: 10px 16px; border-radius: 20px; font-size: 15px;
   opacity: 0; transition: .2s; pointer-events: none; width: max-content; max-width: calc(100vw - 32px); text-align: center;
 }
@@ -222,84 +281,119 @@ dialog .gramos input { width: 62px; height: 38px; padding: 0 8px; border-radius:
 </head>
 <body>
 <div id="en-safari" class="banner" hidden>Estás en Safari: tus datos se guardan aparte. Ábrela desde el ícono de inicio.</div>
-<header>
-  <div class="seg" role="tablist">
-    <button role="tab" data-tab="comida">Comida</button>
-    <button role="tab" data-tab="gasto">Gasto</button>
-    <button role="tab" data-tab="progreso">Progreso</button>
-  </div>
-  <button id="abrir-ajustes" class="icono" aria-label="Ajustes">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
-  </button>
-</header>
 
 <section id="comida" hidden>
   <nav class="fecha"><button data-dia="-1" aria-label="Día anterior">‹</button><button id="c-dia" data-hoy="c" class="etiqueta"></button><button data-dia="1" id="c-sig" aria-label="Día siguiente">›</button></nav>
   <div id="c-semana" class="semana"></div>
-  <div class="cifra"><span id="c-kcal">0</span> <small>kcal</small></div>
-  <div class="barra" id="c-barra" hidden><i></i></div>
-  <div class="sub" id="c-macros"></div>
-  <div class="macros" id="c-metas" hidden></div>
-  <div class="sub" id="c-micros" hidden></div>
-  <button type="button" class="enlace" id="c-objetivo" hidden>Definir objetivo</button>
-  <button type="button" class="enlace" id="c-sugerir" hidden>¿Qué como?</button>
-  <form id="c-form" class="fila" autocomplete="off">
-    <input id="c-texto" placeholder="¿Qué comiste?" enterkeyhint="send" aria-label="Qué comiste">
-    <label class="boton" id="c-camara" aria-label="Cámara">
-      <input id="c-foto" type="file" accept="image/*" capture="environment" hidden>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
-    </label>
-    <button type="button" class="boton secundario" id="c-escanear" aria-label="Código de barras">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M8 9v6M11 9v6M14 9v6M17 9v6"/></svg>
-    </button>
-    <label class="boton secundario" id="c-galeria" aria-label="Elegir foto">
-      <input id="c-foto-galeria" type="file" accept="image/*" multiple hidden>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M5 17l4.5-4.5 3 3 2.5-2.5L19 17"/></svg>
-    </label>
-  </form>
-  <div id="c-tiempos" class="seg tiempos" role="group" aria-label="Comida del día"></div>
-  <div id="c-recientes" class="recientes" aria-label="Repetir"></div>
-  <ul id="c-lista" class="lista"></ul>
-  <div id="c-agua" class="agua"></div>
+  <div class="tarjeta panel">
+    <div class="cifra"><span id="c-hero">0</span> <small id="c-unidad">kcal</small></div>
+    <div class="sub" id="c-hero-txt"></div>
+    <div class="barra" id="c-barra" hidden><i></i></div>
+    <div class="ecuacion" id="c-ecuacion" hidden>
+      <div><b id="c-meta">0</b><span>Meta</span></div><i>−</i>
+      <div><b id="c-kcal">0</b><span>Comida</span></div><i>+</i>
+      <div><b id="c-ej">0</b><span>Ejercicio</span></div>
+    </div>
+    <div class="sub" id="c-macros"></div>
+    <div class="macros" id="c-metas" hidden></div>
+    <div class="sub" id="c-micros" hidden></div>
+    <button type="button" class="enlace" id="c-objetivo" hidden>Definir objetivo</button>
+    <button type="button" class="enlace" id="c-sugerir" hidden>¿Qué como?</button>
+  </div>
+  <div id="c-lista"></div>
+  <div id="c-agua" class="tarjeta agua"></div>
   <div id="c-ejercicio"></div>
 </section>
 
 <section id="gasto" hidden>
   <nav class="fecha"><button data-sem="-1" aria-label="Semana anterior">‹</button><button id="g-semana" data-hoy="g" class="etiqueta"></button><button data-sem="1" id="g-sig" aria-label="Semana siguiente">›</button></nav>
-  <div class="cifra" id="g-quedan"></div>
-  <div class="barra" id="g-barra"><i></i></div>
-  <div class="sub" id="g-de"></div>
-  <div class="sub" id="g-por-cat"></div>
-  <div class="fila">
-    <input id="g-monto" inputmode="numeric" placeholder="$ monto" aria-label="Monto" autocomplete="off">
-    <input id="g-detalle" placeholder="detalle" aria-label="Detalle" autocomplete="off" enterkeyhint="done">
+  <div class="tarjeta panel">
+    <div class="cifra" id="g-quedan"></div>
+    <div class="barra" id="g-barra"><i></i></div>
+    <div class="sub" id="g-de"></div>
+    <div class="por-cat" id="g-por-cat"></div>
   </div>
-  <div id="g-cats" class="chips"></div>
-  <div id="g-recientes" class="recientes" aria-label="Repetir gasto"></div>
-  <ul id="g-lista" class="lista"></ul>
+  <div class="tarjeta panel">
+    <div class="fila sin-margen">
+      <input id="g-monto" inputmode="numeric" placeholder="$ monto" aria-label="Monto" autocomplete="off">
+      <input id="g-detalle" placeholder="detalle" aria-label="Detalle" autocomplete="off" enterkeyhint="done">
+    </div>
+    <div id="g-cats" class="chips"></div>
+    <div id="g-recientes" class="recientes" aria-label="Repetir gasto"></div>
+  </div>
+  <ul id="g-lista" class="lista tarjeta"></ul>
 </section>
 
 <section id="progreso" hidden>
-  <div class="fecha centro"><span class="etiqueta">Peso</span></div>
-  <div class="cifra" id="p-peso"></div>
-  <div class="sub" id="p-cambio"></div>
-  <form id="p-form" class="fila" autocomplete="off">
-    <input id="p-kg" inputmode="decimal" placeholder="Peso de hoy (kg)" enterkeyhint="done" aria-label="Peso de hoy en kilos">
-    <button class="boton">Anotar</button>
-  </form>
-  <svg id="p-grafico" class="grafico" viewBox="0 0 358 150" role="img" aria-label="Peso en el tiempo"></svg>
-  <div class="sub" id="p-detalle"></div>
-  <div class="macros stats" id="p-stats"></div>
-  <div class="sub" id="p-proyeccion"></div>
-  <div class="sub" id="p-gasto" hidden></div>
-  <div class="seg rango" id="p-rango" role="group" aria-label="Período"><button type="button" data-rango="7">7 días</button><button type="button" data-rango="30">30 días</button></div>
-  <svg id="p-semana" class="grafico" viewBox="0 0 358 130" role="img" aria-label="Calorías de los últimos 7 días"></svg>
-  <div class="sub" id="p-dia"></div>
-  <div class="sub" id="p-promedio"></div>
-  <div class="sub" id="p-reparto"></div>
-  <button type="button" class="enlace" id="p-resumen">Resumen de la semana</button>
-  <p class="respuesta" id="p-resumen-txt" hidden></p>
+  <div class="fecha centro"><h1>Progreso</h1></div>
+  <div class="tarjeta panel">
+    <div class="cabeza">Peso<small id="p-ultimo"></small></div>
+    <div class="cifra" id="p-peso"></div>
+    <div class="sub" id="p-cambio"></div>
+    <form id="p-form" class="fila" autocomplete="off">
+      <input id="p-kg" inputmode="decimal" placeholder="Peso de hoy (kg)" enterkeyhint="done" aria-label="Peso de hoy en kilos">
+      <button class="boton">Anotar</button>
+    </form>
+    <svg id="p-grafico" class="grafico" viewBox="0 0 358 150" role="img" aria-label="Peso en el tiempo"></svg>
+    <div class="sub" id="p-detalle"></div>
+  </div>
+  <div class="tarjeta panel">
+    <div class="macros stats" id="p-stats"></div>
+    <div class="sub" id="p-proyeccion"></div>
+    <div class="sub" id="p-gasto" hidden></div>
+  </div>
+  <div class="tarjeta panel">
+    <div class="cabeza">Calorías<div class="seg rango" id="p-rango" role="group" aria-label="Período"><button type="button" data-rango="7">7 días</button><button type="button" data-rango="30">30 días</button></div></div>
+    <svg id="p-semana" class="grafico" viewBox="0 0 358 130" role="img" aria-label="Calorías por día"></svg>
+    <div class="sub" id="p-dia"></div>
+    <div class="tabla" id="p-tabla"></div>
+  </div>
+  <div class="tarjeta panel">
+    <div class="cabeza">Resumen de la semana<button type="button" class="enlace en-linea" id="p-resumen">Pedir</button></div>
+    <p class="respuesta" id="p-resumen-txt" hidden></p>
+  </div>
 </section>
+
+<nav class="menu" aria-label="Menú">
+  <button data-tab="comida"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>Diario</button>
+  <button data-tab="progreso"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5h16M5 15l4-4.5 3.5 3L19 6.5"/></svg>Progreso</button>
+  <button id="abrir-mas" class="mas" aria-label="Anotar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"/></svg></button>
+  <button data-tab="gasto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="6" width="17" height="13" rx="2.5"/><path d="M3.5 10h17M15.5 14.5h2"/></svg>Gasto</button>
+  <button id="abrir-ajustes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>Ajustes</button>
+</nav>
+
+<dialog id="agregar" aria-label="Agregar comida">
+  <div tabindex="-1" autofocus>
+    <div class="cabeza">Agregar<button type="button" data-cerrar="agregar">Cerrar</button></div>
+    <div id="c-tiempos" class="seg tiempos" role="group" aria-label="Comida del día"></div>
+    <form id="c-form" class="fila" autocomplete="off">
+      <input id="c-texto" placeholder="¿Qué comiste?" enterkeyhint="send" aria-label="Qué comiste">
+      <label class="boton" id="c-camara" aria-label="Cámara">
+        <input id="c-foto" type="file" accept="image/*" capture="environment" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+      </label>
+      <button type="button" class="boton secundario" id="c-escanear" aria-label="Código de barras">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M8 9v6M11 9v6M14 9v6M17 9v6"/></svg>
+      </button>
+      <label class="boton secundario" id="c-galeria" aria-label="Elegir foto">
+        <input id="c-foto-galeria" type="file" accept="image/*" multiple hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M5 17l4.5-4.5 3 3 2.5-2.5L19 17"/></svg>
+      </label>
+    </form>
+    <div id="c-recientes" class="recientes" aria-label="Repetir"></div>
+  </div>
+</dialog>
+
+<dialog id="mas" aria-label="Anotar">
+  <form method="dialog" tabindex="-1" autofocus>
+    <button type="button" data-mas="comida"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11.5h16a8 8 0 0 1-16 0zM9.5 8c0-1.2 1-1.6 1-2.8M13.5 8c0-1.2 1-1.6 1-2.8"/></svg>Comida</button>
+    <button type="button" data-mas="codigo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M8 9v6M11 9v6M14 9v6M17 9v6"/></svg>Código</button>
+    <button type="button" data-mas="agua"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12l-1.6 16H7.6zM6.8 10h10.4"/></svg>Agua</button>
+    <button type="button" data-mas="ejercicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l2.5-6 5 12 2.5-6h4"/></svg>Ejercicio</button>
+    <button type="button" data-mas="peso"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 10a5 5 0 0 1 7 0M12 10l1.5-2"/></svg>Peso</button>
+    <button type="button" data-mas="gasto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="6" width="17" height="13" rx="2.5"/><path d="M3.5 10h17M15.5 14.5h2"/></svg>Gasto</button>
+  </form>
+</dialog>
 
 <dialog id="editar"><form method="dialog" tabindex="-1" autofocus></form></dialog>
 
@@ -307,13 +401,13 @@ dialog .gramos input { width: 62px; height: 38px; padding: 0 8px; border-radius:
   <form method="dialog" tabindex="-1" autofocus>
     <div class="titulo">Novedades</div>
     <ul class="novedades">
-      <li>Desayuno · Almuerzo · Once · Cena · Snack, y «Desayuno de ayer» para copiarlo entero</li>
-      <li>☆ junto a una comida la guarda entera para repetirla con un toque</li>
+      <li>Menú abajo y una tarjeta por comida con «+ Agregar»; el «+» del centro anota comida, agua, peso, ejercicio o gasto</li>
+      <li>«Desayuno de ayer» para copiarlo entero, y la estrella de cada comida la guarda para repetirla</li>
       <li>Código de barras en vivo, junto a la cámara</li>
       <li>Objetivo con kcal, proteína, carbos y grasa (Ajustes)</li>
       <li>«¿Qué como?»: ideas, plan del día y preguntas a la IA</li>
       <li>Progreso: peso y meta, racha, 7 o 30 días, gasto real y resumen</li>
-      <li>Agua, ejercicio, fibra/azúcar/sodio, ★ favoritos y «300» = kcal rápidas</li>
+      <li>Agua, ejercicio, fibra/azúcar/sodio, favoritos y «300» = kcal rápidas</li>
       <li>Porciones con ⅓, gramos o la olla dividida entre varios</li>
     </ul>
     <div class="acciones"><button value="objetivo" id="nov-objetivo">Definir objetivo</button><button value="" class="primario">Listo</button></div>
@@ -333,31 +427,44 @@ dialog .gramos input { width: 62px; height: 38px; padding: 0 8px; border-radius:
 
 <dialog id="ajustes">
   <form method="dialog" tabindex="-1" autofocus>
-    <label>Presupuesto semanal<input name="presupuesto" inputmode="numeric"></label>
-    <div class="titulo">Objetivo</div>
-    <div class="par"><label>Sexo<select name="sexo"><option value="">—</option><option value="h">Hombre</option><option value="m">Mujer</option></select></label>
-      <label>Edad<input name="edad" inputmode="numeric" autocomplete="off"></label></div>
-    <div class="par"><label>Altura (cm)<input name="altura" inputmode="numeric" autocomplete="off"></label>
-      <label>Peso (kg)<input name="peso" inputmode="decimal" autocomplete="off"></label></div>
-    <label>Actividad<select name="actividad"></select></label>
-    <div class="par"><label>Ritmo<select name="ritmo"></select></label>
-      <label>Peso meta (kg)<input name="pesoMeta" inputmode="decimal" autocomplete="off" placeholder="opcional"></label></div>
-    <label>Dieta<select name="dieta"></select></label>
-    <label>Meta diaria (kcal)<input name="meta" inputmode="numeric" placeholder="automática"></label>
-    <div class="pie" id="meta-calc"></div>
-    <div id="combos"></div>
-    <div class="titulo">Gastos y datos</div>
-    <label>Categorías<input name="categorias" autocapitalize="words"></label>
-    <label>Clave OpenRouter<input name="clave" type="password" autocomplete="off" spellcheck="false"></label>
-    <div class="acciones">
-      <button type="button" id="guardar-icloud" aria-label="Guardar gastos para el Excel y respaldo">Guardar en iCloud</button>
-      <label class="falso-boton"><input id="restaurar" type="file" accept=".txt,.json,text/plain,application/json" hidden>Restaurar</label>
+    <div class="cabeza-hoja"><span></span><b>Ajustes</b><button value="ok">Listo</button></div>
+    <div class="grupo-t">Objetivo</div>
+    <div class="bloque">
+      <div class="par"><label>Sexo<select name="sexo"><option value="">—</option><option value="h">Hombre</option><option value="m">Mujer</option></select></label>
+        <label>Edad<input name="edad" inputmode="numeric" autocomplete="off"></label></div>
+      <div class="par"><label>Altura (cm)<input name="altura" inputmode="numeric" autocomplete="off"></label>
+        <label>Peso (kg)<input name="peso" inputmode="decimal" autocomplete="off"></label></div>
+      <label>Actividad<select name="actividad"></select></label>
+      <div class="par"><label>Ritmo<select name="ritmo"></select></label>
+        <label>Peso meta (kg)<input name="pesoMeta" inputmode="decimal" autocomplete="off" placeholder="opcional"></label></div>
+      <label>Dieta<select name="dieta"></select></label>
+      <label>Meta diaria (kcal)<input name="meta" inputmode="numeric" placeholder="automática"></label>
+      <div class="pie" id="meta-calc"></div>
     </div>
-    <div class="acciones"><button type="button" id="recordatorios">Recordatorios 13:45 y 20:45</button></div>
-    <textarea id="push-sub" readonly hidden rows="3" aria-label="Código de recordatorios"></textarea>
-    <div class="acciones"><button value="ok" class="primario">Listo</button></div>
-    <div class="pie" id="version"></div>
-    <div class="pie" id="saldo"></div>
+    <div id="combos"></div>
+    <div class="grupo-t">Gastos</div>
+    <div class="bloque">
+      <label>Presupuesto semanal<input name="presupuesto" inputmode="numeric"></label>
+      <label>Categorías<input name="categorias" autocapitalize="words"></label>
+    </div>
+    <div class="grupo-t">Inteligencia artificial</div>
+    <div class="bloque">
+      <label>Clave OpenRouter<input name="clave" type="password" autocomplete="off" spellcheck="false"></label>
+      <div class="pie" id="saldo"></div>
+    </div>
+    <div class="grupo-t">Respaldo</div>
+    <div class="bloque">
+      <div class="acciones">
+        <button type="button" id="guardar-icloud" aria-label="Guardar gastos para el Excel y respaldo">Guardar en iCloud</button>
+        <label class="falso-boton"><input id="restaurar" type="file" accept=".txt,.json,text/plain,application/json" hidden>Restaurar</label>
+      </div>
+      <div class="pie" id="version"></div>
+    </div>
+    <div class="grupo-t">Recordatorios</div>
+    <div class="bloque">
+      <div class="acciones"><button type="button" id="recordatorios">Avisarme a las 13:45 y 20:45</button></div>
+      <textarea id="push-sub" readonly hidden rows="3" aria-label="Código de recordatorios"></textarea>
+    </div>
   </form>
 </dialog>
 

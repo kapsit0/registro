@@ -1,6 +1,6 @@
 import * as L from './logica.js';
 
-const VERSION = '45';
+const VERSION = '46';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -86,7 +86,7 @@ addEventListener('unhandledrejection', (e) => aviso('Error: ' + motivo(e.reason)
 function motivo(e) { return (e && (e.message || e.name)) || String(e); }
 
 function render() {
-  for (const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', b.dataset.tab === tab);
+  for (const b of document.querySelectorAll('[data-tab]')) b.toggleAttribute('aria-current', b.dataset.tab === tab);
   $('#comida').hidden = tab !== 'comida';
   $('#gasto').hidden = tab !== 'gasto';
   $('#progreso').hidden = tab !== 'progreso';
@@ -149,27 +149,31 @@ function renderComida() {
   const ej = items.filter((i) => i.tipo === 'ejercicio' && L.diaClave(new Date(i.t)) === k).sort((a, b) => (a.t < b.t ? -1 : 1));
   const quemadas = L.sumar(ej.filter((i) => i.estado === 'ok'), 'kcal');
   const neta = meta && meta + quemadas; // como en MyFitnessPal: el ejercicio suma a lo que queda
+  const sobre = !!meta && kcal > neta;
   $('#c-kcal').textContent = L.miles(kcal);
+  $('#c-meta').textContent = L.miles(meta);
+  $('#c-ej').textContent = L.miles(quemadas);
+  $('#c-ecuacion').hidden = !meta;
   $('#c-barra').hidden = !meta;
   if (meta) {
     $('#c-barra i').style.width = Math.min(100, (100 * kcal) / neta) + '%';
-    $('#c-barra').classList.toggle('negativo', kcal > neta);
+    $('#c-barra').classList.toggle('negativo', sobre);
   }
-  const resto = meta ? (kcal <= neta ? `quedan ${L.miles(neta - kcal)}` : `${L.miles(kcal - neta)} sobre la meta`) : '';
+  // con meta, la cifra grande es lo que queda (como «Restantes» en MyFitnessPal y Fitia); sin meta, lo comido
+  $('#c-hero').textContent = L.miles(meta ? Math.abs(neta - kcal) : kcal);
+  $('#c-hero').parentElement.classList.toggle('negativo', sobre);
+  $('#c-hero-txt').textContent = meta ? (sobre ? 'sobre la meta' : 'quedan') : quemadas ? `+${L.miles(quemadas)} por ejercicio` : '';
   $('#c-macros').textContent = [
     !m && ok.length ? `P ${L.sumar(ok, 'p')} · C ${L.sumar(ok, 'c')} · G ${L.sumar(ok, 'g')}` : '', // con metas van en barras
-    resto,
-    quemadas ? `+${L.miles(quemadas)} por ejercicio` : '',
     pend ? `${pend} sin estimar` : '',
   ].filter(Boolean).join(' · ');
-  poner($('#c-ejercicio'), `<div class="agua"><span>Ejercicio<small>${quemadas ? L.miles(quemadas) + ' kcal' : ''}</small></span>` +
-    '<button type="button" class="enlace" data-ejercicio="1">+ Anotar</button></div>' +
-    (ej.length ? `<ul class="lista">${ej.map((i) => {
+  poner($('#c-ejercicio'), `<ul class="lista tarjeta"><li class="grupo"><span>Ejercicio</span><small>${quemadas ? '−' + L.miles(quemadas) : ''}</small></li>` +
+    ej.map((i) => {
       const listo = i.estado === 'ok';
       return `<li class="${listo ? '' : i.estado === 'error' ? 'error' : 'pendiente'}" data-id="${i.id}"><span class="hora">${L.hora(new Date(i.t))}</span>` +
         `<span class="txt"><b>${esc(i.nombre || i.texto)}</b><small>${esc(listo ? (i.minutos ? i.minutos + ' min' : 'quemadas') : i.nota || 'estimando')}</small></span>` +
         `<span class="num">${listo ? '−' + L.miles(i.kcal) : '…'}</span></li>`;
-    }).join('')}</ul>` : ''));
+    }).join('') + `<li class="agregar"><button type="button" data-ejercicio="1">${MAS} Agregar</button></li></ul>`);
   $('#c-metas').hidden = !m;
   $('#c-objetivo').hidden = !!m;
   $('#c-sugerir').hidden = !m;
@@ -207,19 +211,21 @@ function renderComida() {
   const planes = diaOff === 0 ? items.filter((i) => i.tipo === 'plan' && L.diaClave(new Date(i.t)) === k) : [];
   const filaPlan = (p) => `<li class="plan" data-plan="${p.id}"><span class="hora">Plan</span>` +
     `<span class="txt"><b>${esc(p.nombre)}</b><small>P${p.p} C${p.c} G${p.g} · toca para anotar</small></span><span class="num">${L.miles(p.kcal)}</span></li>`;
-  // por comida del día, cada una con su subtotal (como en las apps de calorías)
-  const html = L.TIEMPOS.map((t) => {
+  // una tarjeta por comida del día, cada una con su subtotal y su «+ Agregar» (como en MyFitnessPal y Fitia)
+  poner($('#c-lista'), L.TIEMPOS.map((t) => {
     const suyas = del.filter((i) => L.tiempoDe(i) === t);
     const plan = suyas.length ? [] : planes.filter((p) => p.tiempo === t);
-    if (!suyas.length && !plan.length) return '';
     const sub = suyas.length ? L.miles(L.sumar(suyas.filter((i) => i.estado === 'ok'), 'kcal')) : '';
-    // ☆ guarda la comida entera (2 o más cosas) para repetirla con un toque
+    // la estrella guarda la comida entera (2 o más cosas) para repetirla con un toque
     const guardar = suyas.filter((i) => i.estado === 'ok').length > 1
-      ? `<button type="button" class="guardar-comida" data-guardar-t="${t}" aria-label="Guardar ${t.toLowerCase()} entero">☆</button>` : '';
-    return `<li class="grupo"><span>${t}</span><span>${guardar}${sub}</span></li>` + suyas.map(fila).join('') + plan.map(filaPlan).join('');
-  }).join('');
-  poner($('#c-lista'), html || '<li class="vacio">Nada anotado</li>');
+      ? `<button type="button" class="guardar-comida" data-guardar-t="${t}" aria-label="Guardar ${t.toLowerCase()} entero">${ESTRELLA}</button>` : '';
+    return `<ul class="lista tarjeta"><li class="grupo"><span>${t}</span><small>${guardar}${sub}</small></li>` + suyas.map(fila).join('') + plan.map(filaPlan).join('') +
+      `<li class="agregar"><button type="button" data-agregar="${t}" aria-label="Agregar a ${t.toLowerCase()}">${MAS} Agregar</button></li></ul>`;
+  }).join(''));
 }
+
+const MAS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+const ESTRELLA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z"/></svg>';
 
 // Agua del día que se mira: vasos de 250 ml (un registro por día). Siempre queda un vaso vacío para sumar otro.
 const VASO = '<svg viewBox="0 0 18 22" aria-hidden="true"><path d="M2 2h14l-1.7 18H3.7z"/></svg>';
@@ -295,7 +301,8 @@ function renderGasto() {
   poner($('#g-cats'), cfg.categorias.map((c) => `<button type="button" data-cat="${esc(c)}">${esc(c)}</button>`).join(''));
   const porCat = new Map();
   for (const i of sem) porCat.set(i.cat, (porCat.get(i.cat) || 0) + i.monto);
-  $('#g-por-cat').textContent = [...porCat].sort((a, b) => b[1] - a[1]).map(([c, m]) => `${c} ${L.pesos(m)}`).join(' · ');
+  poner($('#g-por-cat'), [...porCat].sort((a, b) => b[1] - a[1])
+    .map(([c, m]) => `<div><span>${esc(c)}</span><b>${L.pesos(m)}</b><i style="--p:${Math.round((100 * m) / gastado)}%"></i></div>`).join(''));
   $('#g-cats').classList.toggle('listo', L.leerMonto($('#g-monto').value) > 0);
   if (poner($('#g-recientes'), L.recientes(items, new Date(), 6, 'gasto')
     .map((i) => `<button type="button" data-repg="${i.id}"><span>${esc(i.detalle || i.cat)}</span><small>${L.pesos(i.monto)}</small></button>`).join(''))) $('#g-recientes').scrollLeft = 0;
@@ -320,6 +327,7 @@ function renderProgreso() {
   const lista = L.registrosPeso(items);
   const ult = lista[lista.length - 1];
   $('#p-peso').innerHTML = ult ? `${L.kg1(ult.kg)} <small>kg</small>` : '— <small>kg</small>';
+  $('#p-ultimo').textContent = ult ? L.etiquetaDia(new Date(ult.t), new Date()) : '';
   const dias = L.porDia(items, new Date(), rango);
   for (const b of document.querySelectorAll('[data-rango]')) b.setAttribute('aria-pressed', Number(b.dataset.rango) === rango);
   const con = dias.filter((x) => x.n);
@@ -357,17 +365,20 @@ function renderProgreso() {
     $('#p-resumen-txt').hidden = !hoy;
     if (hoy) $('#p-resumen-txt').textContent = res.texto;
   }
-  $('#p-promedio').textContent = con.length
-    ? `Promedio P ${prom('p')} · C ${prom('c')} · G ${prom('g')} g · ${con.length} de ${rango} días anotados` : `Sin comidas en los últimos ${rango} días`;
-  // de dónde vienen las kcal (vs. la meta), días dentro de la meta y agua promedio
+  // promedios por día: macros con su parte de las kcal (vs. la meta), días dentro de la meta y agua
   const rep = L.reparto({ p: prom('p'), c: prom('c'), g: prom('g') });
   const repMeta = m && L.reparto(m);
   const vasos = dias.map((x) => items.find((i) => i.id === 'agua-' + L.diaClave(x.dia))?.vasos || 0).filter(Boolean);
-  $('#p-reparto').textContent = [
-    rep ? `Reparto P ${rep.p} % · C ${rep.c} % · G ${rep.g} %` + (repMeta ? ` (meta ${repMeta.p} · ${repMeta.c} · ${repMeta.g})` : '') : '',
-    m && con.length ? `en la meta ${L.diasEnMeta(dias, m.kcal)} de ${con.length} días` : '',
-    vasos.length ? `agua ${((vasos.reduce((s, v) => s + v, 0) / vasos.length) * 0.25).toLocaleString('es-CL', { maximumFractionDigits: 1 })} L/día` : '',
-  ].filter(Boolean).join(' · ');
+  const fila = (k, v) => `<div><span>${k}</span><b>${v}</b></div>`;
+  const macro = (k) => `${prom(k)} g/día` + (rep ? ` <small>${rep[k]} %${repMeta ? ' · meta ' + repMeta[k] + ' %' : ''}</small>` : '');
+  poner($('#p-tabla'), con.length ? [
+    fila('Días anotados', `${con.length} de ${rango}`),
+    m ? fila('En la meta', `${L.diasEnMeta(dias, m.kcal)} de ${con.length} días`) : '',
+    fila('Proteína', macro('p')),
+    fila('Carbos', macro('c')),
+    fila('Grasa', macro('g')),
+    vasos.length ? fila('Agua', `${((vasos.reduce((s, v) => s + v, 0) / vasos.length) * 0.25).toLocaleString('es-CL', { maximumFractionDigits: 1 })} L/día`) : '',
+  ].join('') : `<div><span>Sin comidas en los últimos ${rango} días</span></div>`);
 }
 
 // línea de peso (hasta 90 días), escala ajustada, tocar = ver ese registro
@@ -632,7 +643,12 @@ function nuevaHora() {
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button, li[data-id], li[data-plan]');
   if (!b) return;
-  if (b.dataset.tab) { tab = b.dataset.tab; localStorage.setItem('tab', tab); render(); }
+  if (b.closest('#c-recientes')) $('#agregar').close(); // repetir desde la hoja: se cierra para ver dónde quedó
+  if (b.dataset.tab) { irA(b.dataset.tab); scrollTo(0, 0); }
+  else if (b.dataset.agregar) abrirAgregar(b.dataset.agregar);
+  else if (b.dataset.cerrar) $('#' + b.dataset.cerrar).close();
+  else if (b.dataset.mas) mas(b.dataset.mas);
+  else if (b.id === 'abrir-mas') $('#mas').showModal();
   else if (b.dataset.dia) { diaOff = Math.min(0, diaOff + Number(b.dataset.dia)); render(); }
   else if (b.dataset.sem) { semOff = Math.min(0, semOff + Number(b.dataset.sem)); render(); }
   else if (b.dataset.cat) anotarGasto(b.dataset.cat);
@@ -656,6 +672,33 @@ document.addEventListener('click', (e) => {
   else if (b.dataset.ir) { diaOff = Number(b.dataset.ir); render(); }
   else if (b.dataset.hoy) { if (b.dataset.hoy === 'c') diaOff = 0; else semOff = 0; render(); }
   else if (b.dataset.id) abrirEditar(b.dataset.id);
+});
+
+function irA(t) { tab = t; try { localStorage.setItem('tab', tab); } catch {} render(); }
+// hoja «Agregar»: t = la comida de la tarjeta; null = la de la hora (desde el «+»)
+function abrirAgregar(t) {
+  tiempoElegido = t;
+  render();
+  $('#agregar').showModal();
+}
+// menú «+», como el de MyFitnessPal: anotar cualquier cosa desde cualquier pestaña
+function mas(que) {
+  $('#mas').close();
+  if (que === 'peso') { irA('progreso'); scrollTo(0, 0); $('#p-kg').focus(); return; }
+  if (que === 'gasto') { semOff = 0; irA('gasto'); scrollTo(0, 0); $('#g-monto').focus(); return; }
+  irA('comida');
+  if (que === 'comida') abrirAgregar(null);
+  else if (que === 'codigo') { tiempoElegido = null; abrirEscaner(); }
+  else if (que === 'ejercicio') abrirEjercicio();
+  else if (que === 'agua') {
+    const n = items.find((i) => i.id === 'agua-' + L.diaClave(diaVisto()))?.vasos || 0;
+    ponerAgua(n + 1).then(() => aviso(`Agua: ${((n + 1) * 0.25).toLocaleString('es-CL')} L`, 4000, ['Deshacer', () => ponerAgua(n + 1)])); // el mismo vaso de nuevo lo vacía
+  }
+}
+// tocar fuera de la hoja la cierra (las de editar no: ahí se perdería lo escrito)
+for (const d of [$('#mas'), $('#agregar')]) d.addEventListener('click', (e) => {
+  const r = d.getBoundingClientRect();
+  if (e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) d.close();
 });
 
 // deslizar hacia la derecha = día (o semana) anterior; las filas de sugerencias tienen su propio desplazamiento
@@ -685,6 +728,7 @@ $('#c-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const texto = $('#c-texto').value.trim();
   if (!texto) return;
+  $('#agregar').close(); // se ve la fila nueva en su tarjeta
   const n = L.kcalRapidas(texto);
   if (n) { // solo un número: esas kcal, sin IA ni internet
     const t = nuevaHora();
@@ -763,9 +807,9 @@ async function quitarCombo(id) {
 // lista para quitarlas, en Ajustes
 function pintarCombos() {
   const combos = items.filter((i) => i.tipo === 'combo');
-  $('#combos').innerHTML = combos.length ? '<div class="titulo">Comidas guardadas</div>' + combos.map((c) =>
+  $('#combos').innerHTML = combos.length ? '<div class="grupo-t">Comidas guardadas</div><div class="bloque">' + combos.map((c) =>
     `<div class="combo"><span>${esc(c.nombre)} <small>${c.tiempo} · ${L.miles(c.kcal)} kcal</small></span>` +
-    `<button type="button" class="enlace" data-quitar-combo="${c.id}">Quitar</button></div>`).join('') : '';
+    `<button type="button" class="enlace" data-quitar-combo="${c.id}">Quitar</button></div>`).join('') + '</div>' : '';
 }
 
 // Toda una comida de otro día (chip «Desayuno de ayer»): cada cosa a su misma hora, en el día que se mira.
@@ -795,6 +839,7 @@ async function repetirGasto(id) {
 
 // Galería: varias fotos a la vez, cada una a la hora en que se sacó (para anotar el día completo en la noche).
 async function fotoElegida(e) {
+  $('#agregar').close();
   const galeria = e.target.id === 'c-foto-galeria';
   const fotos = [];
   for (const archivo of e.target.files) fotos.push([archivo, galeria ? await horaDeFoto(archivo) : null]);
@@ -851,6 +896,7 @@ const cargarLector = () => (lector ||= import('./vendor/zxing/reader/index.js').
 }).catch((e) => { lector = null; throw e; }));
 
 async function abrirEscaner() {
+  $('#agregar').close();
   const dlg = $('#escaner');
   const video = dlg.querySelector('video');
   const estado = (txt) => { $('#esc-estado').textContent = txt; };
@@ -1073,7 +1119,7 @@ async function anotarSugerencia(s) {
   render();
   aviso(`${it.nombre} · ${L.miles(it.kcal)} kcal`, 4000, ['Deshacer', async () => { await borrar(it); render(); }]);
 }
-$('#c-sugerir').addEventListener('click', () => abrirSugerencias());
+$('#c-sugerir').addEventListener('click', () => { tiempoElegido = null; abrirSugerencias(); }); // ideas para la comida de la hora
 
 // ---------- ejercicio: lo escrito lo estima la IA con el peso; un número = esas kcal; los anteriores se repiten sin IA ----------
 function abrirEjercicio() {
