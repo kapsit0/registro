@@ -1,6 +1,6 @@
 import * as L from './logica.js';
 
-const VERSION = '41';
+const VERSION = '42';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
