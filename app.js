@@ -1,6 +1,6 @@
 import * as L from './logica.js';
 
-const VERSION = '25';
+const VERSION = '26';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -26,8 +26,11 @@ const base = new Promise((ok, mal) => {
 });
 // meta y presupuesto para el texto del recordatorio (sw.js); la clave no hace falta allá
 async function espejoAjustes() {
-  try { (await base).transaction('ajustes', 'readwrite').objectStore('ajustes').put({ presupuesto: cfg.presupuesto, meta: cfg.meta }, 'cfg'); } catch {}
+  try { (await base).transaction('ajustes', 'readwrite').objectStore('ajustes').put({ presupuesto: cfg.presupuesto, meta: metasActuales()?.kcal || 0 }, 'cfg'); } catch {}
 }
+// peso = el último anotado (Ajustes o Progreso); las metas salen del perfil con ese peso, o de la meta escrita a mano
+const pesoActual = () => items.reduce((u, i) => (i.tipo === 'peso' && (!u || i.t > u.t) ? i : u), null)?.kg || 0;
+const metasActuales = () => L.metas(cfg.perfil, pesoActual(), cfg.meta);
 async function tx(modo, f) {
   const db = await base;
   return new Promise((ok, mal) => {
@@ -85,8 +88,10 @@ function render() {
   for (const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', b.dataset.tab === tab);
   $('#comida').hidden = tab !== 'comida';
   $('#gasto').hidden = tab !== 'gasto';
+  $('#progreso').hidden = tab !== 'progreso';
   renderComida();
   renderGasto();
+  if (tab === 'progreso') renderProgreso();
   pintarGuardado();
 }
 
@@ -114,7 +119,9 @@ function renderComida() {
     kcalDia.set(k, (kcalDia.get(k) || 0) + i.kcal);
   }
   const dias = [...'LMMJVSD'].map((letra, n) => ({ letra, dia: new Date(ini.getFullYear(), ini.getMonth(), ini.getDate() + n) }));
-  const ref = cfg.meta || Math.max(1, ...dias.map((x) => kcalDia.get(L.diaClave(x.dia)) || 0)); // barra llena = meta (o el día más alto)
+  const m = metasActuales();
+  const meta = m?.kcal || 0;
+  const ref = meta || Math.max(1, ...dias.map((x) => kcalDia.get(L.diaClave(x.dia)) || 0)); // barra llena = meta (o el día más alto)
   poner($('#c-semana'), dias.map(({ letra, dia }) => {
     const off = diaOff + Math.round((dia - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
     const kc = kcalDia.get(L.diaClave(dia)) || 0;
@@ -124,17 +131,24 @@ function renderComida() {
   }).join(''));
   const kcal = L.sumar(ok, 'kcal');
   $('#c-kcal').textContent = L.miles(kcal);
-  $('#c-barra').hidden = !cfg.meta;
-  if (cfg.meta) {
-    $('#c-barra i').style.width = Math.min(100, (100 * kcal) / cfg.meta) + '%';
-    $('#c-barra').classList.toggle('negativo', kcal > cfg.meta);
+  $('#c-barra').hidden = !meta;
+  if (meta) {
+    $('#c-barra i').style.width = Math.min(100, (100 * kcal) / meta) + '%';
+    $('#c-barra').classList.toggle('negativo', kcal > meta);
   }
-  const resto = cfg.meta ? (kcal <= cfg.meta ? `quedan ${L.miles(cfg.meta - kcal)}` : `${L.miles(kcal - cfg.meta)} sobre la meta`) : '';
+  const resto = meta ? (kcal <= meta ? `quedan ${L.miles(meta - kcal)}` : `${L.miles(kcal - meta)} sobre la meta`) : '';
   $('#c-macros').textContent = [
-    ok.length ? `P ${L.sumar(ok, 'p')} · C ${L.sumar(ok, 'c')} · G ${L.sumar(ok, 'g')}` : '',
+    !m && ok.length ? `P ${L.sumar(ok, 'p')} · C ${L.sumar(ok, 'c')} · G ${L.sumar(ok, 'g')}` : '', // con metas van en barras
     resto,
     pend ? `${pend} sin estimar` : '',
   ].filter(Boolean).join(' · ');
+  $('#c-metas').hidden = !m;
+  $('#c-objetivo').hidden = !!m;
+  if (m) poner($('#c-metas'), [['Proteína', 'p'], ['Carbos', 'c'], ['Grasa', 'g']].map(([n, k]) => {
+    const v = L.sumar(ok, k);
+    return `<div><span>${n}</span><b>${v}</b> / ${m[k]} g<i style="--p:${m[k] ? Math.min(100, (100 * v) / m[k]) : 0}%"></i></div>`;
+  }).join(''));
+  pintarAgua();
   poner($('#c-tiempos'), L.TIEMPOS.map((x) => `<button type="button" data-tiempo="${x}" aria-pressed="${x === tiempoVisto()}">${x}</button>`).join(''));
   pintarRecientes();
   let grupo = '';
@@ -156,6 +170,24 @@ function renderComida() {
           `<span class="num">${i.estado === 'ok' ? L.miles(i.kcal) : '…'}</span></li>`;
       }).join('')
     : '<li class="vacio">Nada anotado</li>');
+}
+
+// Agua del día que se mira: vasos de 250 ml (un registro por día). Siempre queda un vaso vacío para sumar otro.
+const VASO = '<svg viewBox="0 0 18 22" aria-hidden="true"><path d="M2 2h14l-1.7 18H3.7z"/></svg>';
+function pintarAgua() {
+  const n = items.find((i) => i.id === 'agua-' + L.diaClave(diaVisto()))?.vasos || 0;
+  poner($('#c-agua'), `<span>Agua<small>${(n * 0.25).toLocaleString('es-CL')} L</small></span><span class="vasos">` +
+    Array.from({ length: Math.max(8, n + 1) }, (_, j) =>
+      `<button type="button" data-vaso="${j + 1}"${j < n ? ' class="lleno"' : ''} aria-label="${j + 1} ${j ? 'vasos' : 'vaso'}" aria-pressed="${j < n}">${VASO}</button>`).join('') +
+    '</span>');
+}
+async function ponerAgua(k) {
+  const d = diaVisto();
+  const id = 'agua-' + L.diaClave(d);
+  const it = items.find((i) => i.id === id) || { id, tipo: 'agua', t: new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12).toISOString(), vasos: 0 };
+  it.vasos = it.vasos === k ? k - 1 : k; // tocar el último lleno lo vacía
+  await guardar(it);
+  render();
 }
 
 // Cambia el contenido solo si cambió: un render en medio de un toque no reemplaza el botón (se perdía el toque).
@@ -183,8 +215,9 @@ function pintarRecientes() {
     const cuando = L.etiquetaDia(d, new Date()) === 'Ayer' ? 'de ayer' : 'del ' + L.diaCorto(d);
     chip = `<button type="button" data-copiar="1"><span>${tv} ${cuando}</span><small>${L.miles(L.sumar(copiable, 'kcal'))}</small></button>`;
   }
-  if (poner(el, chip + L.recientes(items, new Date(), 8, 'comida', buscar, tv)
-    .map((i) => `<button type="button" data-rep="${i.id}"><span>${esc(i.nombre)}</span><small>${L.miles(i.kcal)}</small></button>`).join(''))) el.scrollLeft = 0;
+  const favs = cfg.favoritos || [];
+  if (poner(el, chip + L.recientes(items, new Date(), 8, 'comida', buscar, tv, favs)
+    .map((i) => `<button type="button" data-rep="${i.id}"${favs.includes(L.normal(i.nombre)) ? ' class="fav"' : ''}><span>${esc(i.nombre)}</span><small>${L.miles(i.kcal)}</small></button>`).join(''))) el.scrollLeft = 0;
 }
 $('#c-texto').addEventListener('input', pintarRecientes);
 
@@ -222,6 +255,110 @@ function renderGasto() {
       }).join('')
     : '<li class="vacio">Sin gastos</li>');
 }
+
+// ---------- progreso: peso, racha, últimos 7 días ----------
+const ANCHO = 358; // viewBox de los gráficos (≈ px en el teléfono)
+let puntosPeso = [];
+let columnas = [];
+
+function renderProgreso() {
+  const lista = L.registrosPeso(items);
+  const ult = lista[lista.length - 1];
+  $('#p-peso').innerHTML = ult ? `${L.kg1(ult.kg)} <small>kg</small>` : '— <small>kg</small>';
+  const cambio = L.cambioPeso(lista, 30);
+  $('#p-cambio').textContent = !ult ? 'Anota tu peso para ver cómo avanzas'
+    : cambio ? `${cambio.kg > 0 ? '+' : cambio.kg < 0 ? '−' : ''}${L.kg1(Math.abs(cambio.kg))} kg en ${cambio.dias} ${cambio.dias === 1 ? 'día' : 'días'}`
+    : L.etiquetaDia(new Date(ult.t), new Date());
+  poner($('#p-grafico'), lista.length > 1 ? graficoPeso(lista) : '');
+  $('#p-grafico').toggleAttribute('hidden', lista.length < 2); // SVG no tiene .hidden
+  const dias = L.porDia(items, new Date(), 7);
+  const con = dias.filter((x) => x.n);
+  const prom = (k) => (con.length ? Math.round(L.sumar(con, k) / con.length) : 0);
+  const m = metasActuales();
+  const ritmo = con.length >= 3 ? L.ritmoCalorias(prom('kcal'), m?.tdee) : null; // con 1–2 días engaña
+  const r = L.racha(items);
+  poner($('#p-stats'), [
+    ['Racha', `<b>${r}</b> ${r === 1 ? 'día' : 'días'}`],
+    ['Promedio', con.length ? `<b>${L.miles(prom('kcal'))}</b> kcal` : '—'],
+    ['A este ritmo', ritmo == null ? '—' : `<b>${ritmo > 0 ? '+' : ritmo < 0 ? '−' : ''}${L.kg1(Math.abs(ritmo))}</b>&nbsp;kg/sem`],
+  ].map(([t, v]) => `<div><span>${t}</span>${v}</div>`).join(''));
+  poner($('#p-semana'), graficoSemana(dias, m?.kcal || 0));
+  $('#p-promedio').textContent = con.length
+    ? `Promedio P ${prom('p')} · C ${prom('c')} · G ${prom('g')} g · ${con.length} de 7 días anotados` : 'Sin comidas en los últimos 7 días';
+}
+
+// línea de peso (hasta 90 días), escala ajustada, tocar = ver ese registro
+function graficoPeso(lista) {
+  const H = 150, x0 = 30, x1 = ANCHO - 8, y0 = 8, y1 = H - 22;
+  const fin = Date.now();
+  let vis = lista.filter((p) => new Date(p.t) >= fin - 90 * 864e5);
+  if (vis.length < 2) vis = lista.slice(-2);
+  const t0 = Math.min(new Date(vis[0].t), fin - 7 * 864e5);
+  const kgs = vis.map((p) => p.kg);
+  let lo = Math.floor(Math.min(...kgs) - 0.5);
+  let hi = Math.ceil(Math.max(...kgs) + 0.5);
+  if (hi - lo < 2) { lo--; hi++; }
+  const x = (t) => x0 + ((x1 - x0) * (new Date(t) - t0)) / (fin - t0);
+  const y = (kg) => y0 + ((y1 - y0) * (hi - kg)) / (hi - lo);
+  puntosPeso = vis.map((p) => [x(p.t), y(p.kg), p]);
+  const grilla = [hi, lo].map((v) => `<line class="grilla" x1="${x0}" x2="${x1}" y1="${y(v)}" y2="${y(v)}"/><text x="${x0 - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`).join('');
+  const linea = `<polyline class="linea" points="${puntosPeso.map(([a, b]) => `${a.toFixed(1)},${b.toFixed(1)}`).join(' ')}"/>`;
+  const marcas = (vis.length <= 31 ? puntosPeso : puntosPeso.slice(-1)).map(([a, b]) => `<circle class="punto" cx="${a.toFixed(1)}" cy="${b.toFixed(1)}" r="4"/>`).join('');
+  const ejes = `<text x="${x0}" y="${H - 4}">${L.etiquetaDia(new Date(t0), new Date())}</text><text x="${x1}" y="${H - 4}" text-anchor="end">Hoy</text>`;
+  return grilla + linea + marcas + ejes;
+}
+
+// columnas de kcal de los últimos 7 días (hoy a la derecha), línea punteada = meta
+function graficoSemana(dias, meta) {
+  const H = 130, y0 = 14, y1 = H - 20, paso = ANCHO / 7, ancho = 26;
+  const tope = Math.max(1, meta * 1.15, ...dias.map((x) => x.kcal));
+  const y = (v) => y1 - ((y1 - y0) * v) / tope;
+  columnas = dias.map((x, k) => [paso * k + paso / 2, x]);
+  const barras = columnas.map(([cx, x]) => {
+    if (!x.kcal) return '';
+    const top = y(x.kcal), r = Math.min(4, y1 - top), a = cx - ancho / 2, b = cx + ancho / 2;
+    return `<path class="columna" d="M${a},${y1} V${top + r} Q${a},${top} ${a + r},${top} H${b - r} Q${b},${top} ${b},${top + r} V${y1} Z"/>`; // punta redondeada, base recta
+  }).join('');
+  const linea = meta ? `<line class="meta" x1="0" x2="${ANCHO}" y1="${y(meta)}" y2="${y(meta)}"/><text x="${ANCHO}" y="${y(meta) - 4}" text-anchor="end">meta ${L.miles(meta)}</text>` : '';
+  const letras = columnas.map(([cx, x], k) => `<text x="${cx}" y="${H - 4}" text-anchor="middle"${k === 6 ? ' class="hoy"' : ''}>${'DLMMJVS'[x.dia.getDay()]}</text>`).join('');
+  return `<line class="grilla" x1="0" x2="${ANCHO}" y1="${y1}" y2="${y1}"/>` + barras + linea + letras;
+}
+
+// tocar un gráfico: el punto o la columna más cercana, con su valor
+function cercano(e, svg, lista) {
+  const r = svg.getBoundingClientRect();
+  const xs = ((e.clientX - r.left) * ANCHO) / r.width;
+  return lista.reduce((m, p) => (!m || Math.abs(p[0] - xs) < Math.abs(m[0] - xs) ? p : m), null);
+}
+$('#p-grafico').addEventListener('click', (e) => {
+  const p = cercano(e, e.currentTarget, puntosPeso);
+  if (p) $('#p-detalle').textContent = `${L.etiquetaDia(new Date(p[2].t), new Date())} · ${L.kg1(p[2].kg)} kg`;
+});
+$('#p-semana').addEventListener('click', (e) => {
+  const c = cercano(e, e.currentTarget, columnas);
+  if (!c) return;
+  const x = c[1];
+  $('#p-dia').textContent = `${L.etiquetaDia(x.dia, new Date())} · ` + (x.n ? `${L.miles(x.kcal)} kcal · P ${x.p} C ${x.c} G ${x.g}` : 'nada anotado');
+});
+
+// un peso por día: anotar de nuevo hoy corrige el de hoy
+async function anotarPeso(kg) {
+  const hoy = L.diaClave(new Date());
+  const it = items.find((i) => i.tipo === 'peso' && L.diaClave(new Date(i.t)) === hoy) || { id: crypto.randomUUID(), tipo: 'peso' };
+  Object.assign(it, { t: new Date().toISOString(), kg });
+  await guardar(it);
+  espejoAjustes(); // la meta depende del peso
+  render();
+}
+$('#p-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const kg = Math.round(numero($('#p-kg').value) * 10) / 10;
+  if (!(kg >= 20 && kg <= 400)) { aviso('Escribe tu peso en kg, ej. 72,5'); return; }
+  $('#p-kg').value = '';
+  document.activeElement.blur();
+  await anotarPeso(kg);
+  aviso(`${L.kg1(kg)} kg anotado`);
+});
 
 // ---------- estimación de calorías (cola: espera internet si no hay) ----------
 const aDataURL = (blob) => new Promise((ok, mal) => {
@@ -364,6 +501,7 @@ document.addEventListener('click', (e) => {
   else if (b.dataset.repg) repetirGasto(b.dataset.repg);
   else if (b.dataset.tiempo) { tiempoElegido = b.dataset.tiempo; render(); }
   else if (b.dataset.copiar) copiarComida(copiable);
+  else if (b.dataset.vaso) ponerAgua(Number(b.dataset.vaso));
   else if (b.dataset.ir) { diaOff = Number(b.dataset.ir); render(); }
   else if (b.dataset.hoy) { if (b.dataset.hoy === 'c') diaOff = 0; else semOff = 0; render(); }
   else if (b.dataset.id) abrirEditar(b.dataset.id);
@@ -384,7 +522,7 @@ document.addEventListener('touchend', (e) => {
   if (Math.abs(dx) < 60 || Math.abs(dx) < 2 * Math.abs(dy)) return;
   const antes = diaOff + semOff;
   if (tab === 'comida') diaOff = Math.min(0, diaOff + (dx > 0 ? -1 : 1));
-  else semOff = Math.min(0, semOff + (dx > 0 ? -1 : 1));
+  else if (tab === 'gasto') semOff = Math.min(0, semOff + (dx > 0 ? -1 : 1));
   if (diaOff + semOff === antes) return; // ya en hoy: nada que mover
   render();
   // el contenido entra desde el lado hacia donde se deslizó, para que se note el cambio de día
@@ -396,6 +534,18 @@ $('#c-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const texto = $('#c-texto').value.trim();
   if (!texto) return;
+  const n = L.kcalRapidas(texto);
+  if (n) { // solo un número: esas kcal, sin IA ni internet
+    const t = nuevaHora();
+    const it = { id: crypto.randomUUID(), tipo: 'comida', t, tiempo: tiempoNuevo(t), estado: 'ok', nota: '', rapido: true,
+      nombre: 'Calorías rápidas', alimentos: [{ nombre: 'Calorías rápidas', gramos: 0, kcal: n, p: 0, c: 0, g: 0, q: 1 }], porcion: 1 };
+    Object.assign(it, L.totales(it));
+    $('#c-texto').value = '';
+    await guardar(it);
+    render();
+    aviso(`${L.miles(n)} kcal anotadas`, 4000, ['Deshacer', async () => { await borrar(it); render(); }]);
+    return;
+  }
   const igual = L.yaAnotado(items, texto);
   if (igual) return repetir(igual.id); // ya se anotó tal cual: mismas cifras, al tiro y sin internet
   $('#c-texto').value = '';
@@ -615,8 +765,10 @@ function abrirEditar(id) {
   const horaVista = `${L.diaClave(dt)}T${L.hora(dt)}`;
   const campoHora = `<label>Fecha y hora<input type="datetime-local" name="t" value="${horaVista}"></label>`;
   const tVisto = it.tipo === 'comida' && L.tiempoDe(it);
+  const esFav = () => (cfg.favoritos || []).includes(L.normal(it.nombre));
   f.innerHTML = it.tipo === 'comida'
-    ? `<label>Comida<input name="nombre" value="${esc(it.nombre || it.texto || '')}"></label>
+    ? `<div class="con-estrella"><label>Comida<input name="nombre" value="${esc(it.nombre || it.texto || '')}"></label>
+         ${listo ? `<button type="button" class="estrella" data-fav aria-pressed="${esFav()}" aria-label="Favorito">${esFav() ? '★' : '☆'}</button>` : ''}</div>
        ${listo ? `<div class="porcion"><span>Porción</span><div class="mini">${[0.25, 1 / 3, 0.5, 0.75, 1, 1.5, 2]
          .map((x) => `<button type="button" data-porc="${x}">${L.fraccion(x)}</button>`).join('')}</div></div>
        <ul class="alimentos"></ul>` : ''}
@@ -717,6 +869,17 @@ function abrirEditar(id) {
       pintar(e.target);
     };
     f.onclick = (e) => {
+      const estrella = e.target.closest('[data-fav]');
+      if (estrella) { // favorito al tiro (por nombre: vale para todas las veces que se anotó)
+        const k = L.normal(it.nombre);
+        const favs = new Set(cfg.favoritos || []);
+        if (favs.has(k)) favs.delete(k); else favs.add(k);
+        cfg.favoritos = [...favs];
+        guardarCfg();
+        estrella.textContent = esFav() ? '★' : '☆';
+        estrella.setAttribute('aria-pressed', esFav());
+        return;
+      }
       const x = e.target.closest('[data-porc], [data-al]');
       if (!x) return;
       if (x.dataset.porc) b.porcion = Number(x.dataset.porc);
@@ -731,10 +894,37 @@ function abrirEditar(id) {
 }
 
 // ---------- ajustes, respaldo y Excel ----------
+const numero = (s) => parseFloat(String(s).replace(',', '.')) || 0;
+// perfil escrito en Ajustes (aún sin guardar), para mostrar la meta mientras se llena
+function perfilDe(f) {
+  return { sexo: f.sexo.value, edad: numero(f.edad.value), altura: numero(f.altura.value), actividad: Number(f.actividad.value), ritmo: Number(f.ritmo.value) };
+}
+function pintarMeta() {
+  const f = $('#ajustes form');
+  const auto = L.metas(perfilDe(f), numero(f.peso.value));
+  const m = L.metas(perfilDe(f), numero(f.peso.value), L.leerMonto(f.meta.value));
+  f.meta.placeholder = auto ? `automática: ${L.miles(auto.kcal)}` : 'automática';
+  $('#meta-calc').textContent = m
+    ? `${L.miles(m.kcal)} kcal · P ${m.p} · C ${m.c} · G ${m.g} g` + (m.tdee ? ` · gastas ~${L.miles(m.tdee)}` : '')
+    : 'Completa sexo, edad, altura y peso';
+}
+$('#ajustes form').addEventListener('input', pintarMeta);
+$('#ajustes [name=actividad]').innerHTML = L.ACTIVIDAD.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
+$('#ajustes [name=ritmo]').innerHTML = L.RITMOS.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
+$('#c-objetivo').addEventListener('click', () => $('#abrir-ajustes').click());
+
 $('#abrir-ajustes').addEventListener('click', () => {
   const f = $('#ajustes form');
+  const pf = cfg.perfil || {};
+  f.sexo.value = pf.sexo || '';
+  f.edad.value = pf.edad || '';
+  f.altura.value = pf.altura || '';
+  f.peso.value = pesoActual() ? String(pesoActual()).replace('.', ',') : '';
+  f.actividad.value = String(pf.actividad || 1.375);
+  f.ritmo.value = String(pf.ritmo || 0);
   f.presupuesto.value = L.miles(cfg.presupuesto);
   f.meta.value = cfg.meta ? L.miles(cfg.meta) : '';
+  pintarMeta();
   f.categorias.value = cfg.categorias.join(', ');
   f.clave.value = cfg.clave;
   pintarGuardado();
@@ -753,7 +943,10 @@ $('#ajustes').addEventListener('close', () => {
   const clave = (pegada.match(/sk-or-[\w-]+/) || [pegada])[0]; // por si se pegó con texto alrededor
   if (clave !== cfg.clave) // clave nueva: reintentar solas las que fallaron por clave
     for (const it of items.filter((i) => i.estado === 'error' && i.nota === 'clave inválida')) { it.estado = 'pendiente'; guardar(it); }
-  cfg = { presupuesto: L.leerMonto(f.presupuesto.value), meta: L.leerMonto(f.meta.value), categorias: cats.length ? cats : CFG_DEF.categorias, clave };
+  // peso distinto al último = un registro nuevo de hoy (así queda en el gráfico de Progreso)
+  const kg = Math.round(numero(f.peso.value) * 10) / 10;
+  if (kg >= 20 && kg <= 400 && kg !== pesoActual()) anotarPeso(kg);
+  cfg = { ...cfg, presupuesto: L.leerMonto(f.presupuesto.value), meta: L.leerMonto(f.meta.value), categorias: cats.length ? cats : CFG_DEF.categorias, clave, perfil: perfilDe(f) };
   guardarCfg();
   render();
   procesarCola();
@@ -817,7 +1010,7 @@ $('#restaurar').addEventListener('change', async (e) => {
   const ids = new Set(items.map((i) => i.id));
   let n = 0;
   for (const it of lista) {
-    if (!it || typeof it.id !== 'string' || !['comida', 'gasto'].includes(it.tipo) || isNaN(new Date(it.t))) continue;
+    if (!it || typeof it.id !== 'string' || !['comida', 'gasto', 'peso', 'agua'].includes(it.tipo) || isNaN(new Date(it.t))) continue;
     if (ids.has(it.id)) continue; // lo que ya está en el teléfono manda
     if (it.tipo === 'comida' && it.estado !== 'ok') it.estado = 'error'; // sin foto no se puede estimar sola
     await guardar(it);
@@ -876,5 +1069,6 @@ for (const it of items.filter((i) => i.estado === 'preparando')) { // la app se 
   Object.assign(it, { estado: 'error', nota: 'la foto no alcanzó a guardarse' });
   guardar(it);
 }
+espejoAjustes(); // ya con el peso: la meta del recordatorio
 render();
 procesarCola();

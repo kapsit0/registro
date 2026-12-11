@@ -38,8 +38,50 @@ assert.deepEqual([7, 10, 11, 15, 16, 19, 20, 23, 1].map((h) => L.momento(new Dat
   const r = [c('pan', 9, 8), c('pan', 8, 8), c('maní', 9, 21, 'Snack')];
   assert.deepEqual(L.recientes(r, hoy, 8, 'comida', '', 'Snack').map((i) => i.nombre), ['maní', 'pan']);
   assert.deepEqual(L.recientes(r, hoy).map((i) => i.nombre), ['pan', 'maní']);
+  // favoritos primero (aunque sean viejos); «calorías rápidas» no se ofrecen para repetir
+  const viejo = { ...c('Pastel', 1, 13), t: new Date(2026, 9, 1).toISOString() };
+  const rr = [...r, viejo, { ...c('Calorías rápidas', 10, 9), rapido: true }];
+  assert.deepEqual(L.recientes(rr, hoy, 8, 'comida', '', 'Desayuno', ['pastel']).map((i) => i.nombre), ['Pastel', 'pan', 'maní']);
+  assert.deepEqual(L.recientes(rr, hoy).map((i) => i.nombre), ['pan', 'maní']);
+  assert.deepEqual(['300', ' 450 kcal', '90cal', '1200 calorías', '5', '300 g de arroz', '12345'].map(L.kcalRapidas), [300, 450, 90, 1200, null, null, null]);
 }
 assert.equal(L.sumar([{ kcal: 650 }, { kcal: '325' }, {}], 'kcal'), 975);
+{ // metas: hombre 25 años, 175 cm, 75 kg, actividad ligera → BMR 1.723,75, TDEE 2.370
+  const h = { sexo: 'h', edad: 25, altura: 175, actividad: 1.375 };
+  assert.deepEqual(L.metas(h, 75), { kcal: 2370, p: 135, c: 298, g: 71, tdee: 2370 });
+  assert.equal(L.metas({ ...h, ritmo: -0.5 }, 75).kcal, 1820); // −550/día
+  assert.equal(L.metas({ ...h, ritmo: -0.75, actividad: 1.2 }, 50).kcal, 1500); // piso de seguridad
+  assert.equal(L.metas({ sexo: 'm', edad: 30, altura: 160, actividad: 1.2, ritmo: -0.75 }, 50).kcal, 1200);
+  assert.equal(L.metas({ ...h, ritmo: 0.25 }, 75).kcal, 2650);
+  const man = L.metas(h, 75, 2000); // escrita a mano: manda, macros con el peso
+  assert.deepEqual([man.kcal, man.p, man.g, man.tdee], [2000, 135, 60, 2370]);
+  assert.equal(L.metas(h, 0), null); // sin peso
+  assert.equal(L.metas({}, 75), null);
+  assert.deepEqual(L.metas(null, 0, 2000), { kcal: 2000, p: 100, c: 249, g: 67, tdee: 0 }); // solo manual: 20/50/30
+  assert.ok(L.metas(h, 120).p <= (0.35 * L.metas(h, 120).kcal) / 4 + 1); // proteína con tope
+}
+{ // progreso: racha, días, pesos, ritmo
+  const c = (dia, kcal = 500, estado = 'ok') => ({ tipo: 'comida', estado, kcal, p: 10, c: 50, g: 20, t: new Date(2026, 11, dia, 13).toISOString() });
+  const hoy = new Date(2026, 11, 11, 20);
+  assert.equal(L.racha([c(11), c(10), c(9), c(7)], hoy), 3);
+  assert.equal(L.racha([c(10), c(9)], hoy), 2); // hoy aún nada: sigue viva desde ayer
+  assert.equal(L.racha([c(9)], hoy), 0);
+  assert.equal(L.racha([c(11, 500, 'error')], hoy), 0); // solo lo estimado cuenta
+  const d = L.porDia([c(11), c(11, 300), c(9), c(1)], hoy, 7);
+  assert.deepEqual(d.map((x) => x.kcal), [0, 0, 0, 0, 500, 0, 800]);
+  assert.equal(L.diaClave(d[0].dia), '2026-12-05');
+  assert.deepEqual([d[6].p, d[6].n], [20, 2]);
+  const pe = (dia, kg, h = 8) => ({ tipo: 'peso', kg, t: new Date(2026, 10, dia, h).toISOString() });
+  const lista = L.registrosPeso([pe(30, 75), pe(1, 80), pe(20, 76, 7), pe(20, 76.4, 9), { tipo: 'comida', t: pe(2, 1).t }]);
+  assert.deepEqual(lista.map((p) => p.kg), [80, 76.4, 75]); // uno por día: el último de ese día
+  assert.deepEqual(L.cambioPeso(lista, 30), { kg: -5, dias: 29 });
+  assert.deepEqual(L.cambioPeso(lista, 14), { kg: -1.4, dias: 10 });
+  assert.deepEqual(L.cambioPeso(lista, 3), { kg: -1.4, dias: 10 }); // nada en la ventana: contra el anterior
+  assert.equal(L.cambioPeso(lista.slice(0, 1)), null);
+  assert.equal(L.ritmoCalorias(1820, 2370), -0.5);
+  assert.equal(L.ritmoCalorias(0, 2370), null);
+  assert.equal(L.kg1(74), '74,0');
+}
 const est = L.leerEstimacion({ choices: [{ message: { content: '```json\n{"nombre":"Arroz con pollo","alimentos":[' +
   '{"nombre":"arroz","gramos":150,"kcal":195.4,"proteina":4,"carbohidratos":42,"grasa":-1},' +
   '{"nombre":"pollo","gramos":120,"kcal":198,"proteina":37,"carbohidratos":0,"grasa":4}]}\n```' } }] });

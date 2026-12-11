@@ -24,6 +24,7 @@
   }
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; } /* si no, una clase con display (.enlace, .macros, .acciones) lo muestra igual */
 html { background: var(--fondo); }
 body {
   margin: 0 auto; max-width: 520px; background: var(--fondo); color: var(--tinta);
@@ -54,6 +55,35 @@ header { display: flex; gap: 8px; align-items: center; }
 .barra { height: 6px; border-radius: 3px; background: var(--linea); margin: 10px 24px 0; overflow: hidden; }
 .barra i { display: block; height: 100%; background: var(--acento); border-radius: 3px; width: 0; transition: width .25s; }
 .barra.negativo i { background: var(--peligro); }
+.macros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 12px 24px 0; font-size: 13px; color: var(--suave); font-variant-numeric: tabular-nums; }
+.macros span { display: block; }
+.macros b { color: var(--tinta); font-weight: 600; font-size: 15px; }
+.macros i { display: block; height: 4px; border-radius: 2px; margin-top: 5px; background: linear-gradient(90deg, var(--acento) var(--p), var(--linea) var(--p)); }
+.enlace { display: block; margin: 4px auto 0; border: 0; background: none; color: var(--acento); font-size: 14px; font-weight: 600; padding: 6px 10px; }
+.titulo { font-size: 15px; font-weight: 600; margin-top: 4px; }
+.par { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.fecha.centro { justify-content: center; }
+.stats { margin-top: 18px; text-align: center; }
+.stats b { font-size: 17px; }
+.grafico { display: block; width: 100%; height: auto; margin-top: 14px; overflow: visible; touch-action: manipulation; cursor: pointer; } /* Safari en iPhone no manda el toque a lo que no parece tocable */
+.grafico text { fill: var(--suave); font-size: 11px; font-variant-numeric: tabular-nums; }
+.grafico .hoy { fill: var(--tinta); font-weight: 700; }
+.grafico .grilla { stroke: var(--linea); stroke-width: 1; }
+.grafico .meta { stroke: var(--suave); stroke-width: 1; stroke-dasharray: 3 3; }
+.grafico .linea { fill: none; stroke: var(--acento); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.grafico .punto { fill: var(--acento); stroke: var(--fondo); stroke-width: 2; }
+.grafico .columna { fill: var(--acento); }
+.grafico .sel { fill: var(--tinta); }
+#p-detalle, #p-dia { min-height: 19px; color: var(--tinta); }
+.agua { display: flex; align-items: center; gap: 8px; margin-top: 14px; padding: 0 2px; font-size: 13px; font-weight: 600; color: var(--suave); }
+.agua > span:first-child { text-transform: uppercase; letter-spacing: .4px; width: 48px; flex: none; }
+.vasos { display: flex; flex-wrap: wrap; flex: 1; }
+.vasos button { width: 32px; height: 40px; border: 0; background: none; padding: 0; color: var(--suave); display: grid; place-items: center; }
+.vasos svg { width: 18px; height: 22px; }
+.vasos path { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+.vasos .lleno { color: var(--acento); }
+.vasos .lleno path { fill: currentColor; }
+.agua small { display: block; font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; text-transform: none; letter-spacing: 0; }
 .fila { display: flex; gap: 8px; margin-top: 18px; }
 .fila input { flex: 1; min-width: 0; }
 input, select {
@@ -74,6 +104,10 @@ input:focus, select:focus { border-color: var(--acento); }
 }
 .recientes button::before { content: "+"; color: var(--acento); font-weight: 700; margin-right: 4px; }
 .recientes button span { overflow: hidden; text-overflow: ellipsis; }
+.recientes button.fav::before { content: "★"; }
+.con-estrella { display: flex; align-items: end; gap: 8px; }
+.con-estrella label { flex: 1; }
+.estrella { width: 48px; height: 48px; flex: none; border: 1px solid var(--linea); border-radius: 12px; background: none; font-size: 22px; color: var(--acento); }
 .recientes button small { color: var(--suave); margin-left: 5px; font-size: 13px; flex: none; }
 #c-barra { margin-top: 8px; }
 .fecha .etiqueta { width: auto; font-size: 15px; color: var(--suave); }
@@ -158,6 +192,7 @@ dialog .gramos input { width: 62px; height: 38px; padding: 0 8px; border-radius:
   <div class="seg" role="tablist">
     <button role="tab" data-tab="comida">Comida</button>
     <button role="tab" data-tab="gasto">Gasto</button>
+    <button role="tab" data-tab="progreso">Progreso</button>
   </div>
   <button id="abrir-ajustes" class="icono" aria-label="Ajustes">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
@@ -170,6 +205,8 @@ dialog .gramos input { width: 62px; height: 38px; padding: 0 8px; border-radius:
   <div class="cifra"><span id="c-kcal">0</span> <small>kcal</small></div>
   <div class="barra" id="c-barra" hidden><i></i></div>
   <div class="sub" id="c-macros"></div>
+  <div class="macros" id="c-metas" hidden></div>
+  <button type="button" class="enlace" id="c-objetivo" hidden>Definir objetivo</button>
   <form id="c-form" class="fila" autocomplete="off">
     <input id="c-texto" placeholder="¿Qué comiste?" enterkeyhint="send" aria-label="Qué comiste">
     <label class="boton" id="c-camara" aria-label="Cámara">
@@ -187,6 +224,7 @@ dialog .gramos input { width: 62px; height: 38px; padding: 0 8px; border-radius:
   <div id="c-tiempos" class="seg tiempos" role="group" aria-label="Comida del día"></div>
   <div id="c-recientes" class="recientes" aria-label="Repetir"></div>
   <ul id="c-lista" class="lista"></ul>
+  <div id="c-agua" class="agua"></div>
 </section>
 
 <section id="gasto" hidden>
@@ -202,6 +240,23 @@ dialog .gramos input { width: 62px; height: 38px; padding: 0 8px; border-radius:
   <div id="g-cats" class="chips"></div>
   <div id="g-recientes" class="recientes" aria-label="Repetir gasto"></div>
   <ul id="g-lista" class="lista"></ul>
+</section>
+
+<section id="progreso" hidden>
+  <div class="fecha centro"><span class="etiqueta">Peso</span></div>
+  <div class="cifra" id="p-peso"></div>
+  <div class="sub" id="p-cambio"></div>
+  <form id="p-form" class="fila" autocomplete="off">
+    <input id="p-kg" inputmode="decimal" placeholder="Peso de hoy (kg)" enterkeyhint="done" aria-label="Peso de hoy en kilos">
+    <button class="boton">Anotar</button>
+  </form>
+  <svg id="p-grafico" class="grafico" viewBox="0 0 358 150" role="img" aria-label="Peso en el tiempo"></svg>
+  <div class="sub" id="p-detalle"></div>
+  <div class="macros stats" id="p-stats"></div>
+  <div class="fecha centro"><span class="etiqueta">Últimos 7 días</span></div>
+  <svg id="p-semana" class="grafico" viewBox="0 0 358 130" role="img" aria-label="Calorías de los últimos 7 días"></svg>
+  <div class="sub" id="p-dia"></div>
+  <div class="sub" id="p-promedio"></div>
 </section>
 
 <dialog id="editar"><form method="dialog" tabindex="-1" autofocus></form></dialog>
@@ -220,7 +275,16 @@ dialog .gramos input { width: 62px; height: 38px; padding: 0 8px; border-radius:
 <dialog id="ajustes">
   <form method="dialog" tabindex="-1" autofocus>
     <label>Presupuesto semanal<input name="presupuesto" inputmode="numeric"></label>
-    <label>Meta diaria (kcal)<input name="meta" inputmode="numeric" placeholder="sin meta"></label>
+    <div class="titulo">Objetivo</div>
+    <div class="par"><label>Sexo<select name="sexo"><option value="">—</option><option value="h">Hombre</option><option value="m">Mujer</option></select></label>
+      <label>Edad<input name="edad" inputmode="numeric" autocomplete="off"></label></div>
+    <div class="par"><label>Altura (cm)<input name="altura" inputmode="numeric" autocomplete="off"></label>
+      <label>Peso (kg)<input name="peso" inputmode="decimal" autocomplete="off"></label></div>
+    <label>Actividad<select name="actividad"></select></label>
+    <label>Ritmo<select name="ritmo"></select></label>
+    <label>Meta diaria (kcal)<input name="meta" inputmode="numeric" placeholder="automática"></label>
+    <div class="pie" id="meta-calc"></div>
+    <div class="titulo">Gastos y datos</div>
     <label>Categorías<input name="categorias" autocapitalize="words"></label>
     <label>Clave OpenRouter<input name="clave" type="password" autocomplete="off" spellcheck="false"></label>
     <div class="acciones">

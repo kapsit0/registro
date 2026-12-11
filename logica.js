@@ -128,28 +128,36 @@ export const normal = (s) => String(s || '').normalize('NFD').replace(/\p{M}/gu,
 // Primero lo de la comida elegida (m0; sin elegir, la de esta hora): al desayuno, lo que se suele desayunar.
 // Gastos: mismo monto, categoría y detalle cuentan como el mismo.
 // buscar: todo el historial que tenga cada palabra escrita (sin tildes ni mayúsculas).
-export function recientes(items, ahora = new Date(), n = 8, tipo = 'comida', buscar = '', m0 = momento(ahora)) {
+// favs: nombres (normal) marcados con estrella; van primero aunque sean de hace más de 30 días.
+export function recientes(items, ahora = new Date(), n = 8, tipo = 'comida', buscar = '', m0 = momento(ahora), favs = []) {
   const palabras = normal(buscar).split(/\s+/).filter(Boolean);
   const desde = palabras.length ? '' : new Date(ahora - 30 * 864e5).toISOString();
   const clave = tipo === 'comida'
-    ? (i) => i.estado === 'ok' && normal(i.nombre)
+    ? (i) => i.estado === 'ok' && !i.rapido && normal(i.nombre) // «300 kcal» no es una comida para repetir
     : (i) => `${i.cat}|${i.monto}|${normal(i.detalle)}`;
+  const fav = new Set(favs);
   const m = new Map();
   for (const i of items) {
-    if (i.tipo !== tipo || i.t < desde) continue;
+    if (i.tipo !== tipo) continue;
+    const k = clave(i);
+    if (!k || (i.t < desde && !fav.has(k))) continue;
     const texto = palabras.length && normal(`${i.nombre || ''} ${i.texto || ''} ${i.cat || ''} ${i.detalle || ''}`);
     if (texto && !palabras.every((w) => texto.includes(w))) continue;
-    const k = clave(i);
-    if (!k) continue;
-    const r = m.get(k) || { veces: 0, aEstaHora: 0, ult: i };
+    const r = m.get(k) || { veces: 0, aEstaHora: 0, ult: i, fav: fav.has(k) };
     r.veces++;
     if (tiempoDe(i) === m0) r.aEstaHora++; // gastos: sin tiempo guardado, por la hora
     if (i.t > r.ult.t) r.ult = i;
     m.set(k, r);
   }
   return [...m.values()]
-    .sort((a, b) => b.aEstaHora - a.aEstaHora || b.veces - a.veces || (a.ult.t < b.ult.t ? 1 : -1))
+    .sort((a, b) => b.fav - a.fav || b.aEstaHora - a.aEstaHora || b.veces - a.veces || (a.ult.t < b.ult.t ? 1 : -1))
     .slice(0, n).map((r) => r.ult);
+}
+
+// Solo un número («300», «300 kcal»): calorías sin IA. null si es otra cosa.
+export function kcalRapidas(texto) {
+  const m = String(texto).trim().match(/^(\d{2,4})\s*(k?cal(orias|orías)?)?$/i);
+  return m ? Number(m[1]) : null;
 }
 
 // Lo escrito ya se anotó antes (mismo nombre o mismo texto): la última versión, para repetirla sin IA.
@@ -167,6 +175,77 @@ export function describir(it) {
   const als = alimentosDe(it).map((a) => `${a.nombre}${a.gramos ? ' ' + Math.round(a.gramos * a.q * pr) + ' g' : ''}`).join(', ');
   return `${it.nombre} · ${it.kcal} kcal (${als})`;
 }
+
+// Objetivo diario. Con perfil: Mifflin-St Jeor × actividad ± ritmo (7.700 kcal ≈ 1 kg), con piso de seguridad;
+// proteína 1,8 g/kg (máx. 35 % de las kcal), grasa 27 %, carbohidratos el resto. `manual` (kcal escritas) manda.
+// Sin perfil ni manual: null (sin metas). Sin perfil pero con manual: reparto 20/50/30.
+export const ACTIVIDAD = [[1.2, 'Sedentaria'], [1.375, 'Ligera · 1–3 días'], [1.55, 'Moderada · 3–5 días'], [1.725, 'Alta · 6–7 días'], [1.9, 'Muy alta']];
+export const RITMOS = [[-0.75, 'Bajar ¾ kg/sem'], [-0.5, 'Bajar ½ kg/sem'], [-0.25, 'Bajar ¼ kg/sem'], [0, 'Mantener'], [0.25, 'Subir ¼ kg/sem'], [0.5, 'Subir ½ kg/sem']];
+export function metas(perfil, kg, manual = 0) {
+  const { sexo, edad, altura, actividad = 1.375, ritmo = 0 } = perfil || {};
+  const completo = (sexo === 'h' || sexo === 'm') && edad > 0 && altura > 0 && kg > 0;
+  if (!completo && !(manual > 0)) return null;
+  let tdee = 0;
+  let kcal = manual;
+  if (completo) {
+    tdee = Math.round((10 * kg + 6.25 * altura - 5 * edad + (sexo === 'h' ? 5 : -161)) * actividad);
+    if (!(manual > 0)) kcal = Math.round(Math.max(sexo === 'h' ? 1500 : 1200, tdee + (ritmo * 7700) / 7) / 10) * 10;
+  }
+  const p = Math.round(completo ? Math.min(1.8 * kg, (0.35 * kcal) / 4) : (0.2 * kcal) / 4);
+  const g = Math.round(((completo ? 0.27 : 0.3) * kcal) / 9);
+  return { kcal, p, c: Math.max(0, Math.round((kcal - 4 * p - 9 * g) / 4)), g, tdee };
+}
+
+// ---------- progreso ----------
+const sinHora = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const masDias = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+
+// Días seguidos con alguna comida anotada, hasta hoy (si hoy aún no, cuenta desde ayer: la racha sigue viva).
+export function racha(items, hoy = new Date()) {
+  const con = new Set(items.filter((i) => i.tipo === 'comida' && i.estado === 'ok').map((i) => diaClave(new Date(i.t))));
+  let d = con.has(diaClave(hoy)) ? sinHora(hoy) : masDias(hoy, -1);
+  let n = 0;
+  while (con.has(diaClave(d))) { n++; d = masDias(d, -1); }
+  return n;
+}
+
+// Los n días hasta hoy (el último = hoy): kcal y macros de cada uno.
+export function porDia(items, hoy = new Date(), n = 7) {
+  const dias = Array.from({ length: n }, (_, k) => ({ dia: masDias(hoy, k - n + 1), kcal: 0, p: 0, c: 0, g: 0, n: 0 }));
+  const idx = new Map(dias.map((x, k) => [diaClave(x.dia), k]));
+  for (const i of items) {
+    if (i.tipo !== 'comida' || i.estado !== 'ok') continue;
+    const x = dias[idx.get(diaClave(new Date(i.t)))];
+    if (!x) continue;
+    for (const k of ['kcal', 'p', 'c', 'g']) x[k] += Number(i[k]) || 0;
+    x.n++;
+  }
+  return dias;
+}
+
+// Pesos (uno por día, el último que se anotó) en orden.
+export function registrosPeso(items) {
+  const m = new Map();
+  for (const i of items) if (i.tipo === 'peso' && i.kg > 0) {
+    const k = diaClave(new Date(i.t));
+    if (!m.has(k) || i.t > m.get(k).t) m.set(k, i);
+  }
+  return [...m.values()].sort((a, b) => (a.t < b.t ? -1 : 1));
+}
+
+// Cambio desde el primer peso dentro de los últimos `dias` días hasta el último. null si hay uno solo.
+export function cambioPeso(lista, dias = 30) {
+  if (lista.length < 2) return null;
+  const ult = lista[lista.length - 1];
+  const desde = masDias(new Date(ult.t), -dias).toISOString();
+  const ini = lista.find((p) => p.t >= desde && p !== ult) || lista[lista.length - 2];
+  return { kg: Math.round((ult.kg - ini.kg) * 10) / 10, dias: Math.max(1, Math.round((new Date(ult.t) - new Date(ini.t)) / 864e5)) };
+}
+
+// «Si todos los días fueran como estos»: kg por semana según el promedio comido y lo que se gasta (7.700 kcal ≈ 1 kg).
+export const ritmoCalorias = (promedio, tdee) => (tdee > 0 && promedio > 0 ? Math.round(((promedio - tdee) * 7 / 7700) * 100) / 100 : null);
+
+export const kg1 = (x) => (Math.round(x * 10) / 10).toLocaleString('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 export const pad = (n) => String(n).padStart(2, '0');
 export const diaClave = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
