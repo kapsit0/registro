@@ -379,6 +379,17 @@ export function racha(items, hoy = new Date()) {
   return n;
 }
 
+// % de las kcal que vienen de proteína, carbohidratos y grasa (suman 100). null sin datos.
+export function reparto({ p, c, g }) {
+  const t = 4 * p + 4 * c + 9 * g;
+  if (!(t > 0)) return null;
+  const P = Math.round((400 * p) / t);
+  const G = Math.round((900 * g) / t);
+  return { p: P, c: 100 - P - G, g: G };
+}
+// Días anotados que quedaron dentro de la meta (+ el ejercicio de ese día).
+export const diasEnMeta = (dias, meta) => dias.filter((x) => x.n && x.kcal <= meta + x.ej).length;
+
 // Rachas que se celebran (días seguidos anotando).
 export const HITOS_RACHA = [3, 7, 14, 30, 60, 100, 365];
 

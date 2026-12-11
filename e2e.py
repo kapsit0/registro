@@ -352,6 +352,7 @@ with sync_playwright() as p:
     expect(pg.locator("#p-stats")).to_contain_text(re.compile(r"Racha\s*[12] día"))
     assert pg.locator("#p-semana .columna").count() >= 1
     expect(pg.locator("#p-semana .meta")).to_have_count(1)
+    expect(pg.locator("#p-reparto")).to_contain_text(re.compile(r"^Reparto P \d+ % · C \d+ % · G \d+ % \(meta \d+ · \d+ · \d+\) · en la meta \d de \d días$"))  # v38
     caja = pg.locator("#p-semana").bounding_box()  # click con posición: primero lo trae a la vista (en WebKit iPhone queda abajo)
     pg.locator("#p-semana").click(position={"x": caja["width"] - 12, "y": caja["height"] / 2})
     expect(pg.locator("#p-dia")).to_contain_text(re.compile(r"^Hoy · [\d.]+ kcal"))

@@ -145,6 +145,9 @@ assert.equal(L.sumar([{ kcal: 650 }, { kcal: '325' }, {}], 'kcal'), 975);
   assert.equal(L.ritmoCalorias(1820, 2370), -0.5);
   assert.equal(L.ritmoCalorias(0, 2370), null);
   assert.equal(L.kg1(74), '74,0');
+  assert.deepEqual(L.reparto({ p: 135, c: 298, g: 71 }), { p: 23, c: 50, g: 27 }); // la meta de 2.370
+  assert.equal(L.reparto({ p: 0, c: 0, g: 0 }), null);
+  assert.equal(L.diasEnMeta([{ n: 1, kcal: 1900, ej: 0 }, { n: 1, kcal: 2100, ej: 200 }, { n: 1, kcal: 2100, ej: 0 }, { n: 0, kcal: 0, ej: 0 }], 2000), 2);
   { // gasto real: 2.000 kcal/día, bajando ½ kg/sem (+ 200 de ejercicio cada día) → 2.000 − 200 + 0,0714×7.700 ≈ 2.350
     const hoy28 = new Date(2026, 11, 28, 21);
     const its = [];

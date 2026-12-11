@@ -1,6 +1,6 @@
 import * as L from './logica.js';
 
-const VERSION = '37';
+const VERSION = '38';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -347,6 +347,15 @@ function renderProgreso() {
   }
   $('#p-promedio').textContent = con.length
     ? `Promedio P ${prom('p')} · C ${prom('c')} · G ${prom('g')} g · ${con.length} de 7 días anotados` : 'Sin comidas en los últimos 7 días';
+  // de dónde vienen las kcal (vs. la meta), días dentro de la meta y agua promedio
+  const rep = L.reparto({ p: prom('p'), c: prom('c'), g: prom('g') });
+  const repMeta = m && L.reparto(m);
+  const vasos = dias.map((x) => items.find((i) => i.id === 'agua-' + L.diaClave(x.dia))?.vasos || 0).filter(Boolean);
+  $('#p-reparto').textContent = [
+    rep ? `Reparto P ${rep.p} % · C ${rep.c} % · G ${rep.g} %` + (repMeta ? ` (meta ${repMeta.p} · ${repMeta.c} · ${repMeta.g})` : '') : '',
+    m && con.length ? `en la meta ${L.diasEnMeta(dias, m.kcal)} de ${con.length} días` : '',
+    vasos.length ? `agua ${((vasos.reduce((s, v) => s + v, 0) / vasos.length) * 0.25).toLocaleString('es-CL', { maximumFractionDigits: 1 })} L/día` : '',
+  ].filter(Boolean).join(' · ');
 }
 
 // línea de peso (hasta 90 días), escala ajustada, tocar = ver ese registro
