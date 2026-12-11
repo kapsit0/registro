@@ -76,6 +76,8 @@ header { display: flex; gap: 8px; align-items: center; }
 .respuesta { margin: 0; font-size: 15px; line-height: 1.4; white-space: pre-wrap; -webkit-user-select: text; user-select: text; }
 .par { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
 .fecha.centro { justify-content: center; }
+.rango { margin: 22px 60px 0; }
+.rango button { font-size: 13px; padding: 5px 0; }
 .stats { margin-top: 18px; text-align: center; }
 .stats b { font-size: 17px; }
 .grafico { display: block; width: 100%; height: auto; margin-top: 14px; overflow: visible; touch-action: manipulation; cursor: pointer; } /* Safari en iPhone no manda el toque a lo que no parece tocable */
@@ -290,7 +292,7 @@ dialog .gramos input { width: 62px; height: 38px; padding: 0 8px; border-radius:
   <div class="macros stats" id="p-stats"></div>
   <div class="sub" id="p-proyeccion"></div>
   <div class="sub" id="p-gasto" hidden></div>
-  <div class="fecha centro"><span class="etiqueta">Últimos 7 días</span></div>
+  <div class="seg rango" id="p-rango" role="group" aria-label="Período"><button type="button" data-rango="7">7 días</button><button type="button" data-rango="30">30 días</button></div>
   <svg id="p-semana" class="grafico" viewBox="0 0 358 130" role="img" aria-label="Calorías de los últimos 7 días"></svg>
   <div class="sub" id="p-dia"></div>
   <div class="sub" id="p-promedio"></div>

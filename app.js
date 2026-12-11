@@ -1,6 +1,6 @@
 import * as L from './logica.js';
 
-const VERSION = '40';
+const VERSION = '41';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -312,13 +312,16 @@ function renderGasto() {
 // ---------- progreso: peso, racha, últimos 7 días ----------
 const ANCHO = 358; // viewBox de los gráficos (≈ px en el teléfono)
 let puntosPeso = [];
+let rango = 7; // días de las columnas y promedios (7 o 30), recordado
+try { rango = Number(localStorage.getItem('rango')) === 30 ? 30 : 7; } catch {}
 let columnas = [];
 
 function renderProgreso() {
   const lista = L.registrosPeso(items);
   const ult = lista[lista.length - 1];
   $('#p-peso').innerHTML = ult ? `${L.kg1(ult.kg)} <small>kg</small>` : '— <small>kg</small>';
-  const dias = L.porDia(items, new Date(), 7);
+  const dias = L.porDia(items, new Date(), rango);
+  for (const b of document.querySelectorAll('[data-rango]')) b.setAttribute('aria-pressed', Number(b.dataset.rango) === rango);
   const con = dias.filter((x) => x.n);
   const prom = (k) => (con.length ? Math.round(L.sumar(con, k) / con.length) : 0);
   const m = metasActuales();
@@ -356,7 +359,7 @@ function renderProgreso() {
     if (hoy) $('#p-resumen-txt').textContent = res.texto;
   }
   $('#p-promedio').textContent = con.length
-    ? `Promedio P ${prom('p')} · C ${prom('c')} · G ${prom('g')} g · ${con.length} de 7 días anotados` : 'Sin comidas en los últimos 7 días';
+    ? `Promedio P ${prom('p')} · C ${prom('c')} · G ${prom('g')} g · ${con.length} de ${rango} días anotados` : `Sin comidas en los últimos ${rango} días`;
   // de dónde vienen las kcal (vs. la meta), días dentro de la meta y agua promedio
   const rep = L.reparto({ p: prom('p'), c: prom('c'), g: prom('g') });
   const repMeta = m && L.reparto(m);
@@ -395,17 +398,20 @@ function graficoPeso(lista, meta = 0) {
 
 // columnas de kcal de los últimos 7 días (hoy a la derecha), línea punteada = meta
 function graficoSemana(dias, meta) {
-  const H = 130, y0 = 14, y1 = H - 20, paso = ANCHO / 7, ancho = 26;
+  const H = 130, y0 = 14, y1 = H - 20, paso = ANCHO / dias.length, ancho = Math.min(26, paso * 0.6);
   const tope = Math.max(1, meta * 1.15, ...dias.map((x) => x.kcal));
   const y = (v) => y1 - ((y1 - y0) * v) / tope;
   columnas = dias.map((x, k) => [paso * k + paso / 2, x]);
   const barras = columnas.map(([cx, x]) => {
     if (!x.kcal) return '';
-    const top = y(x.kcal), r = Math.min(4, y1 - top), a = cx - ancho / 2, b = cx + ancho / 2;
+    const top = y(x.kcal), r = Math.min(4, ancho / 2, y1 - top), a = cx - ancho / 2, b = cx + ancho / 2;
     return `<path class="columna" d="M${a},${y1} V${top + r} Q${a},${top} ${a + r},${top} H${b - r} Q${b},${top} ${b},${top + r} V${y1} Z"/>`; // punta redondeada, base recta
   }).join('');
   const linea = meta ? `<line class="meta" x1="0" x2="${ANCHO}" y1="${y(meta)}" y2="${y(meta)}"/><text x="${ANCHO}" y="${y(meta) - 4}" text-anchor="end">meta ${L.miles(meta)}</text>` : '';
-  const letras = columnas.map(([cx, x], k) => `<text x="${cx}" y="${H - 4}" text-anchor="middle"${k === 6 ? ' class="hoy"' : ''}>${'DLMMJVS'[x.dia.getDay()]}</text>`).join('');
+  // 7 días: la letra de cada uno; 30: el número cada 5 (contando desde hoy)
+  const ult = dias.length - 1;
+  const letras = columnas.map(([cx, x], k) => (dias.length <= 7 || (ult - k) % 5 === 0
+    ? `<text x="${cx}" y="${H - 4}" text-anchor="middle"${k === ult ? ' class="hoy"' : ''}>${dias.length <= 7 ? 'DLMMJVS'[x.dia.getDay()] : x.dia.getDate()}</text>` : '')).join('');
   return `<line class="grilla" x1="0" x2="${ANCHO}" y1="${y1}" y2="${y1}"/>` + barras + linea + letras;
 }
 
@@ -639,6 +645,12 @@ document.addEventListener('click', (e) => {
   else if (b.dataset.ejercicio) abrirEjercicio();
   else if (b.dataset.borrarPeso) borrarPeso(b.dataset.borrarPeso);
   else if (b.dataset.plan) anotarPlan(b.dataset.plan);
+  else if (b.dataset.rango) {
+    rango = Number(b.dataset.rango);
+    try { localStorage.setItem('rango', rango); } catch {}
+    $('#p-dia').textContent = '';
+    render();
+  }
   else if (b.dataset.guardarT) guardarComida(b.dataset.guardarT);
   else if (b.dataset.combo) anotarCombo(b.dataset.combo);
   else if (b.dataset.quitarCombo) quitarCombo(b.dataset.quitarCombo);
