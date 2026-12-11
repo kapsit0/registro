@@ -1,6 +1,6 @@
 import * as L from './logica.js';
 
-const VERSION = '42';
+const VERSION = '43';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -860,8 +860,8 @@ async function abrirEscaner() {
   $('#esc-sin').hidden = true;
   dlg.showModal();
   let m, stream;
-  try {
-    [m, stream] = await Promise.all([cargarLector(), navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })]);
+  try { // resolución alta: sin pedirla, el iPhone entrega 640×480 y un código chico no se lee
+    [m, stream] = await Promise.all([cargarLector(), navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false })]);
   } catch (e) {
     estado(e.name === 'NotAllowedError' ? 'Sin permiso para la cámara' : 'No se pudo abrir la cámara: ' + motivo(e));
     return;
@@ -877,11 +877,11 @@ async function abrirEscaner() {
   while (vivo) {
     const w = video.videoWidth;
     const h = video.videoHeight;
-    if (w) { // franja del medio (la línea roja): más rápido que el cuadro entero
-      const k = Math.min(1, 960 / w);
+    if (w) { // mitad del medio (en torno a la línea roja): más rápido que el cuadro entero y no exige apuntar justo
+      const k = Math.min(1, 1280 / w);
       c.width = Math.round(w * k);
-      c.height = Math.round((h / 3) * k);
-      g.drawImage(video, 0, h / 3, w, h / 3, 0, 0, c.width, c.height);
+      c.height = Math.round((h / 2) * k);
+      g.drawImage(video, 0, h / 4, w, h / 2, 0, 0, c.width, c.height);
       let r;
       try {
         [r] = await m.readBarcodes(g.getImageData(0, 0, c.width, c.height), { formats: ['EAN13', 'EAN8', 'UPCA'], maxNumberOfSymbols: 1 });
