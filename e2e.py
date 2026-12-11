@@ -561,6 +561,17 @@ with sync_playwright() as p:
     pg.click("#combos [data-quitar-combo]"); expect(pg.locator("#combos .combo")).to_have_count(0)
     pg.keyboard.press("Escape"); expect(combo).to_have_count(0)
     print(f"v39: comidas guardadas ok ({partes} cosas)")
+    # v50: categorías como fichas en Ajustes (× quita, Intro agrega sin cerrar) → botones de Gasto
+    pg.click("#abrir-ajustes")
+    pg.click("#aj-cats [aria-label='Quitar Misc']")
+    pg.fill("#aj-cat", "regalos"); pg.press("#aj-cat", "Enter")
+    expect(pg.locator("#ajustes")).to_be_visible()
+    expect(pg.locator("#aj-cats button")).to_have_text(["Comida×", "Combustible×", "Super×", "Hogar×", "Regalos×"])
+    pg.fill("#aj-cat", "Misc")  # escrita y sin «Agregar»: Listo igual la guarda
+    pg.click("#ajustes button[value=ok]")
+    pg.click("[data-tab=gasto]"); expect(pg.locator("#g-cats button")).to_have_text(["Comida", "Combustible", "Super", "Hogar", "Regalos", "Misc"])
+    pg.click("[data-tab=comida]")
+    print("v50: categorías ok")
     pg.locator("#c-lista li[data-id]", has_text="ogurt").click()
     pg.fill("#editar [name=t]", (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%dT08:00"))
     pg.click("#editar button[value=guardar]")

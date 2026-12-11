@@ -1,6 +1,6 @@
 import * as L from './logica.js';
 
-const VERSION = '49';
+const VERSION = '51';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -291,13 +291,15 @@ function renderGasto() {
   const quedan = cfg.presupuesto - gastado;
   $('#g-semana').textContent = semOff === 0 ? 'Esta semana' : L.etiquetaSemana(ini);
   $('#g-sig').disabled = semOff >= 0;
-  $('#g-quedan').textContent = L.pesos(quedan);
+  $('#g-quedan').textContent = L.pesos(Math.abs(quedan)); // pasado: en rojo y «sobre el presupuesto», como en Diario
+  $('#g-presupuesto').textContent = L.pesos(cfg.presupuesto);
+  $('#g-gastado').textContent = L.pesos(gastado);
   $('#g-quedan').classList.toggle('negativo', quedan < 0);
   $('#g-barra').classList.toggle('negativo', quedan < 0);
   $('#g-barra i').style.width = Math.max(0, cfg.presupuesto ? (100 * quedan) / cfg.presupuesto : 0) + '%'; // se vacía al gastar
   const diasQuedan = 7 - ((new Date().getDay() + 6) % 7); // hoy incluido: lunes 7 … domingo 1
-  $('#g-de').textContent = `quedan de ${L.pesos(cfg.presupuesto)}` +
-    (semOff !== 0 ? ` · gastado ${L.pesos(gastado)}` : quedan > 0 && diasQuedan > 1 ? ` · ${L.pesos(quedan / diasQuedan)}/día` : '');
+  $('#g-de').textContent = (quedan < 0 ? 'sobre el presupuesto' : semOff !== 0 ? 'quedaron' : 'quedan') +
+    (semOff === 0 && quedan > 0 && diasQuedan > 1 ? ` · ${L.pesos(quedan / diasQuedan)}/día` : '');
   poner($('#g-cats'), cfg.categorias.map((c) => `<button type="button" data-cat="${esc(c)}">${esc(c)}</button>`).join(''));
   const porCat = new Map();
   for (const i of sem) porCat.set(i.cat, (porCat.get(i.cat) || 0) + i.monto);
@@ -675,6 +677,7 @@ document.addEventListener('click', (e) => {
   else if (b.dataset.guardarT) guardarComida(b.dataset.guardarT);
   else if (b.dataset.combo) anotarCombo(b.dataset.combo);
   else if (b.dataset.quitarCombo) quitarCombo(b.dataset.quitarCombo);
+  else if (b.dataset.quitarCat) { const l = catsAj(); l.splice(Number(b.dataset.quitarCat), 1); pintarCats(l); }
   else if (b.dataset.ir) { diaOff = Number(b.dataset.ir); render(); }
   else if (b.dataset.hoy) { if (b.dataset.hoy === 'c') diaOff = 0; else semOff = 0; render(); }
   else if (b.dataset.id) abrirEditar(b.dataset.id);
@@ -1013,7 +1016,7 @@ async function abrirSugerencias(otras = false) {
     e.preventDefault();
     preguntar(e.target.value.trim(), f.querySelector('.respuesta'));
   };
-  f.innerHTML = '<div class="cabeza-hoja"><button value="">Cerrar</button><b>¿Qué como?</b><span></span></div>' +
+  f.innerHTML = '<div class="cabeza-hoja"><button value="">Cerrar</button><h2>¿Qué como?</h2><span></span></div>' +
     `<div class="grupo-t titulo">Ideas para ${tv.toLowerCase()}${obj ? ` · ~${L.miles(obj.kcal)} kcal` : ''}</div>` +
     '<div class="bloque"><ul class="lista sugerencias"></ul>' + (obj ? '<button type="button" class="enlace" data-otras="1">Otras ideas</button>' : '') + '</div>' +
     (diaOff === 0 ? `<div class="grupo-t">Plan del día</div><div class="bloque"><button type="button" class="boton-ancho" data-plan-dia="1">${
@@ -1173,7 +1176,7 @@ async function repetirEjercicio(id) {
 // ---------- editar ----------
 // encabezado de hoja: Cancelar (cierra sin hacer nada) · título · acción principal
 const cabezaHoja = (titulo, valor = 'guardar', txt = 'Guardar') =>
-  `<div class="cabeza-hoja"><button value="">Cancelar</button><b>${titulo}</b><button value="${valor}">${txt}</button></div>`;
+  `<div class="cabeza-hoja"><button value="">Cancelar</button><h2>${titulo}</h2><button value="${valor}">${txt}</button></div>`;
 function abrirEditar(id) {
   const it = items.find((i) => i.id === id);
   if (!it) return;
@@ -1363,6 +1366,28 @@ $('#ajustes [name=ritmo]').innerHTML = L.RITMOS.map(([v, t]) => `<option value="
 $('#ajustes [name=dieta]').innerHTML = L.DIETAS.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
 $('#c-objetivo').addEventListener('click', () => $('#abrir-ajustes').click());
 
+// categorías de gasto como fichas (× quita, «Agregar» o Intro suma); el orden es el de los botones en Gasto
+const catsAj = () => $('#ajustes form').categorias.value.split(',').map((s) => s.trim()).filter(Boolean);
+function pintarCats(lista = catsAj()) {
+  $('#ajustes form').categorias.value = lista.join(', ');
+  $('#aj-cats').innerHTML = lista.map((c, i) =>
+    `<button type="button" data-quitar-cat="${i}" aria-label="Quitar ${esc(c)}">${esc(c)}<span aria-hidden="true">×</span></button>`).join('');
+}
+function agregarCat() {
+  const c = $('#aj-cat').value.replace(/,/g, ' ').trim(); // la coma separa categorías
+  if (!c) return;
+  const lista = catsAj();
+  if (!lista.some((x) => L.normal(x) === L.normal(c))) lista.push(c[0].toUpperCase() + c.slice(1));
+  $('#aj-cat').value = '';
+  pintarCats(lista);
+}
+$('#aj-cat-mas').addEventListener('click', agregarCat);
+$('#aj-cat').addEventListener('keydown', (e) => { // Intro agrega (si no, cerraría Ajustes)
+  if (e.key !== 'Enter' || e.isComposing) return;
+  e.preventDefault();
+  agregarCat();
+});
+
 $('#abrir-ajustes').addEventListener('click', () => {
   const f = $('#ajustes form');
   const pf = cfg.perfil || {};
@@ -1379,6 +1404,7 @@ $('#abrir-ajustes').addEventListener('click', () => {
   pintarMeta();
   pintarCombos();
   f.categorias.value = cfg.categorias.join(', ');
+  pintarCats();
   f.clave.value = cfg.clave;
   pintarGuardado();
   $('#saldo').textContent = '';
@@ -1391,6 +1417,7 @@ $('#abrir-ajustes').addEventListener('click', () => {
 });
 $('#ajustes').addEventListener('close', () => {
   const f = $('#ajustes form');
+  agregarCat(); // escrita y sin tocar «Agregar»: también cuenta
   const cats = f.categorias.value.split(',').map((s) => s.trim()).filter(Boolean);
   const pegada = f.clave.value.trim();
   const clave = (pegada.match(/sk-or-[\w-]+/) || [pegada])[0]; // por si se pegó con texto alrededor

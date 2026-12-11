@@ -33,6 +33,10 @@ body {
   -webkit-user-select: none; user-select: none; overflow-x: clip; /* la animación de deslizar no ensancha la página */
 }
 button, input, select { font: inherit; color: inherit; }
+input, textarea { caret-color: var(--acento); }
+::selection { background: color-mix(in srgb, var(--acento) 28%, transparent); }
+:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; } /* teclado o lector de pantalla: dónde está el foco */
+input:focus-visible, select:focus-visible, form:focus-visible, [tabindex="-1"]:focus-visible { outline: none; } /* los campos ya marcan el borde; el formulario recibe el foco al abrir */
 button { cursor: pointer; }
 /* menú de abajo, como en las apps de calorías: pestañas + «+» para anotar cualquier cosa */
 .menu {
@@ -71,7 +75,7 @@ button { cursor: pointer; }
 .tabla span { color: var(--suave); }
 .tabla b { font-weight: 600; text-align: right; }
 .tabla small { color: var(--suave); font-weight: 500; font-size: 13px; }
-.por-cat { margin-top: 12px; display: grid; gap: 10px; font-size: 15px; font-variant-numeric: tabular-nums; }
+.por-cat { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--linea); display: grid; gap: 10px; font-size: 15px; font-variant-numeric: tabular-nums; }
 .por-cat:empty { display: none; }
 .por-cat div { display: grid; grid-template-columns: 1fr auto; row-gap: 5px; }
 .por-cat b { font-weight: 600; }
@@ -262,7 +266,7 @@ dialog .gramos input { width: 62px; height: 38px; padding: 0 8px; border-radius:
 /* Ajustes agrupado como en el iPhone: cada tema en su bloque, «Listo» siempre a mano arriba */
 dialog.hoja { background: var(--fondo); padding-top: 0; }
 .cabeza-hoja { position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; margin: 0 -16px; padding: 12px 16px 8px; background: var(--fondo); }
-.cabeza-hoja b { font-size: 17px; }
+.cabeza-hoja h2 { margin: 0; font-size: 17px; font-weight: 700; }
 .cabeza-hoja button { border: 0; background: none; color: var(--acento); font-size: 16px; font-weight: 500; padding: 6px 0; }
 .cabeza-hoja > :first-child { justify-self: start; }
 .cabeza-hoja > :last-child { justify-self: end; font-weight: 700; }
@@ -280,6 +284,11 @@ dialog.hoja { background: var(--fondo); padding-top: 0; }
 .grupo-t { margin: 8px 4px -6px; font-size: 13px; font-weight: 600; color: var(--suave); }
 .bloque { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; background: var(--tarjeta); border-radius: 14px; padding: 12px; }
 .bloque .pie { margin-top: -4px; }
+.etiq { font-size: 13px; color: var(--suave); margin-bottom: -8px; }
+.cats-aj { margin: 0; gap: 6px; }
+.cats-aj:empty { display: none; }
+.cats-aj button { height: 36px; padding: 0 8px 0 14px; font-weight: 500; display: inline-flex; align-items: center; gap: 4px; }
+.cats-aj span { color: var(--suave); font-size: 19px; line-height: 1; padding: 0 2px; }
 #meta-calc { margin-top: 0; padding-top: 10px; border-top: 1px solid var(--linea); font-size: 15px; font-weight: 600; color: var(--tinta); font-variant-numeric: tabular-nums; } /* el resultado del objetivo, a la vista mientras se llena */
 #meta-calc small { display: block; margin-top: 2px; font-size: 13px; font-weight: 500; color: var(--suave); }
 .bloque .acciones { margin: 0; }
@@ -323,8 +332,9 @@ dialog.hoja { background: var(--fondo); padding-top: 0; }
   <nav class="fecha"><button data-sem="-1" aria-label="Semana anterior">‹</button><button id="g-semana" data-hoy="g" class="etiqueta"></button><button data-sem="1" id="g-sig" aria-label="Semana siguiente">›</button></nav>
   <div class="tarjeta panel">
     <div class="cifra" id="g-quedan"></div>
-    <div class="barra" id="g-barra"><i></i></div>
     <div class="sub" id="g-de"></div>
+    <div class="barra" id="g-barra"><i></i></div>
+    <div class="ecuacion"><div><b id="g-presupuesto"></b><span>Presupuesto</span></div><i>−</i><div><b id="g-gastado"></b><span>Gastado</span></div></div>
     <div class="por-cat" id="g-por-cat"></div>
   </div>
   <div class="tarjeta panel">
@@ -375,7 +385,7 @@ dialog.hoja { background: var(--fondo); padding-top: 0; }
 
 <dialog id="agregar" class="hoja" aria-label="Agregar comida">
   <div tabindex="-1" autofocus>
-    <div class="cabeza-hoja"><button type="button" data-cerrar="agregar">Cerrar</button><b>Agregar</b><span></span></div>
+    <div class="cabeza-hoja"><button type="button" data-cerrar="agregar">Cerrar</button><h2>Agregar</h2><span></span></div>
     <div id="c-tiempos" class="seg tiempos" role="group" aria-label="Comida del día"></div>
     <form id="c-form" class="fila" autocomplete="off">
       <input id="c-texto" placeholder="¿Qué comiste?" enterkeyhint="send" aria-label="Qué comiste">
@@ -428,7 +438,7 @@ dialog.hoja { background: var(--fondo); padding-top: 0; }
 
 <dialog id="escaner" class="hoja">
   <form method="dialog" tabindex="-1" autofocus>
-    <div class="cabeza-hoja"><button value="cancelar">Cancelar</button><b>Código de barras</b><span></span></div>
+    <div class="cabeza-hoja"><button value="cancelar">Cancelar</button><h2>Código de barras</h2><span></span></div>
     <div class="visor"><video playsinline muted></video></div>
     <p id="esc-estado" role="status"></p>
     <div class="acciones" id="esc-sin" hidden>
@@ -439,7 +449,7 @@ dialog.hoja { background: var(--fondo); padding-top: 0; }
 
 <dialog id="ajustes" class="hoja">
   <form method="dialog" tabindex="-1" autofocus>
-    <div class="cabeza-hoja"><span></span><b>Ajustes</b><button value="ok">Listo</button></div>
+    <div class="cabeza-hoja"><span></span><h2>Ajustes</h2><button value="ok">Listo</button></div>
     <div class="grupo-t">Objetivo</div>
     <div class="bloque">
       <div class="par"><label>Sexo<select name="sexo"><option value="">—</option><option value="h">Hombre</option><option value="m">Mujer</option></select></label>
@@ -457,7 +467,11 @@ dialog.hoja { background: var(--fondo); padding-top: 0; }
     <div class="grupo-t">Gastos</div>
     <div class="bloque">
       <label>Presupuesto semanal<input name="presupuesto" inputmode="numeric"></label>
-      <label>Categorías<input name="categorias" autocapitalize="words"></label>
+      <div class="etiq">Categorías</div>
+      <div class="chips cats-aj" id="aj-cats"></div>
+      <div class="fila-boton"><input id="aj-cat" placeholder="Nueva categoría" autocapitalize="words" autocomplete="off" enterkeyhint="done" aria-label="Nueva categoría">
+        <button type="button" id="aj-cat-mas">Agregar</button></div>
+      <input type="hidden" name="categorias">
     </div>
     <div class="grupo-t">Inteligencia artificial</div>
     <div class="bloque">
