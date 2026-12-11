@@ -1,6 +1,6 @@
 import * as L from './logica.js';
 
-const VERSION = '43';
+const VERSION = '44';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -325,7 +325,8 @@ function renderProgreso() {
   const con = dias.filter((x) => x.n);
   const prom = (k) => (con.length ? Math.round(L.sumar(con, k) / con.length) : 0);
   const m = metasActuales();
-  const ritmo = con.length >= 3 ? L.ritmoCalorias(prom('kcal') - prom('ej'), m?.tdee) : null; // con 1–2 días engaña; el ejercicio resta
+  const gr = L.gastoReal(items); // lo que de verdad gasta (si hay ~2 semanas de datos): manda sobre la fórmula
+  const ritmo = con.length >= 3 ? L.ritmoCalorias(prom('kcal') - prom('ej'), gr?.kcal || m?.tdee) : null; // con 1–2 días engaña; el ejercicio resta
   const pesoMeta = cfg.perfil?.pesoMeta || 0;
   const hacia = L.haciaMeta(ult?.kg, pesoMeta, ritmo);
   const cambio = L.cambioPeso(lista, 30);
@@ -344,8 +345,6 @@ function renderProgreso() {
   // como el «si todos los días fueran como estos» de MyFitnessPal
   $('#p-proyeccion').textContent = ritmo != null && ult ? `Si sigues así: ~${L.kg1(ult.kg + ritmo * 5)} kg en 5 semanas` +
     (hacia?.semanas ? ` · meta en ~${hacia.semanas} ${hacia.semanas === 1 ? 'semana' : 'semanas'}` : '') : '';
-  // lo que de verdad gasta, según lo comido y cómo cambió el peso (necesita ~2 semanas de datos)
-  const gr = L.gastoReal(items);
   $('#p-gasto').hidden = !gr;
   if (gr) $('#p-gasto').textContent = `Gasto real estimado: ${L.miles(gr.kcal)} kcal/día` + (m?.tdee ? ` · la fórmula dice ${L.miles(m.tdee)}` : '');
   const sinPesar = ult ? Math.floor((Date.now() - new Date(ult.t)) / 864e5) : 0;
