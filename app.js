@@ -1,6 +1,6 @@
 import * as L from './logica.js';
 
-const VERSION = '31';
+const VERSION = '32';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -819,10 +819,16 @@ async function abrirSugerencias(otras = false) {
   const obj = L.objetivoComida(m, comido, tv, L.sumar(delDia.filter((i) => i.tipo === 'ejercicio'), 'kcal'));
   const dlg = $('#editar');
   const f = dlg.querySelector('form');
-  f.onkeydown = null; // lo que dejó abierto otra ventana no debe correr aquí
-  dlg.onclose = null;
+  dlg.onclose = null; // lo que dejó otra ventana no debe correr aquí
+  f.onkeydown = (e) => { // Intro en la pregunta = preguntar (si no, cerraría la ventana)
+    if (e.key !== 'Enter' || e.isComposing || e.target.name !== 'pregunta') return;
+    e.preventDefault();
+    preguntar(e.target.value.trim(), f.querySelector('.respuesta'));
+  };
   f.innerHTML = `<div class="titulo">Ideas para ${tv.toLowerCase()}${obj ? ` · ~${L.miles(obj.kcal)} kcal` : ''}</div>` +
-    '<ul class="lista sugerencias"></ul><div class="acciones"><button value="">Cerrar</button>' +
+    '<ul class="lista sugerencias"></ul>' +
+    '<input name="pregunta" placeholder="Pregúntale algo, ej. ¿me alcanza para una pizza?" autocomplete="off" enterkeyhint="send" aria-label="Pregunta al nutricionista">' +
+    '<p class="respuesta" hidden></p><div class="acciones"><button value="">Cerrar</button>' +
     (obj ? '<button type="button" data-otras="1">Otras ideas</button>' : '') +
     (diaOff === 0 ? `<button type="button" data-plan-dia="1">${planesDeHoy().length ? 'Quitar plan' : 'Plan del día'}</button>` : '') + '</div>';
   const ul = f.querySelector('ul');
@@ -854,6 +860,26 @@ async function abrirSugerencias(otras = false) {
     `<small>P${s.p} C${s.c} G${s.g} · ${esc(s.alimentos.map((a) => `${a.nombre} ${a.gramos} g`).join(', '))}</small></span>` +
     `<span class="num">${L.miles(s.kcal)}</span></li>`).join('');
 }
+// ---------- nutricionista: pregunta libre, responde con los datos de hoy ----------
+async function preguntar(texto, el) {
+  if (!texto || !el) return;
+  el.hidden = false;
+  if (!cfg.clave) { el.textContent = 'Falta la clave de OpenRouter (Ajustes)'; return; }
+  if (!navigator.onLine) { el.textContent = 'Sin conexión'; return; }
+  el.textContent = 'Pensando…';
+  const hoy = L.diaClave(new Date());
+  const delDia = items.filter((i) => i.estado === 'ok' && L.diaClave(new Date(i.t)) === hoy);
+  const dias = L.porDia(items, new Date(), 7).filter((x) => x.n);
+  const ctx = L.contexto({ m: metasActuales(), comidas: delDia.filter((i) => i.tipo === 'comida'),
+    quemadas: L.sumar(delDia.filter((i) => i.tipo === 'ejercicio'), 'kcal'),
+    promedio: dias.length ? Math.round(L.sumar(dias, 'kcal') / dias.length) : 0, kg: pesoActual(), pesoMeta: cfg.perfil?.pesoMeta || 0 });
+  try {
+    el.textContent = L.leerRespuesta(await pedirIA(L.cuerpoPregunta({ pregunta: texto, contexto: ctx })));
+  } catch (e) {
+    el.textContent = e.nota || 'No se pudo: ' + motivo(e);
+  }
+}
+
 // ---------- plan del día (como Fitia): una opción por cada comida que falta hoy; tocarla = anotarla ----------
 const planesDeHoy = () => items.filter((i) => i.tipo === 'plan' && L.diaClave(new Date(i.t)) === L.diaClave(new Date()));
 async function planificarDia(dlg, lugar) {

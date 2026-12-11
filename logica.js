@@ -133,6 +133,40 @@ export function cuerpoSugerencias({ tiempo, obj, frecuentes = [], evitar = [] })
     max_tokens: 4096,
   };
 }
+// Pregunta libre al «nutricionista»: respuesta corta con los datos del día (texto, sin esquema).
+export function cuerpoPregunta({ pregunta, contexto }) {
+  return {
+    models: MODELOS,
+    messages: [
+      { role: 'system', content: 'Eres un nutricionista que acompaña el registro de comidas de una persona en Chile. ' +
+        'Responde en español de Chile, cercano y concreto, en máximo 3 frases y sin listas, usando sus datos y cifras. ' +
+        'Es consejo general: si pregunta algo médico (enfermedades, medicamentos, embarazo), dile que lo vea con un profesional.' },
+      { role: 'user', content: `Mis datos: ${contexto}\n\nPregunta: ${pregunta}` },
+    ],
+    reasoning: { effort: 'low' },
+    max_tokens: 2048,
+  };
+}
+export function leerRespuesta(respuesta) {
+  const t = String(respuesta.choices?.[0]?.message?.content || '').trim();
+  if (!t) throw new Error('sin respuesta');
+  return t.slice(0, 1200);
+}
+// Lo que el nutricionista necesita saber, en una línea.
+export function contexto({ m, comidas, quemadas = 0, promedio = 0, kg = 0, pesoMeta = 0, ahora = new Date() }) {
+  const s = (k) => sumar(comidas, k);
+  return [
+    m ? `meta ${m.kcal} kcal (P ${m.p} g, C ${m.c} g, G ${m.g} g)` : 'sin meta definida',
+    `hoy comí ${s('kcal')} kcal (P ${s('p')} g, C ${s('c')} g, G ${s('g')} g)`,
+    quemadas ? `ejercicio ${quemadas} kcal` : '',
+    m ? `me quedan ${m.kcal + quemadas - s('kcal')} kcal` : '',
+    comidas.length ? `comidas de hoy: ${comidas.map((i) => `${i.nombre} ${i.kcal} kcal`).join(', ')}` : 'hoy no he anotado comidas',
+    promedio ? `promedio últimos 7 días ${promedio} kcal` : '',
+    kg ? `peso ${kg} kg${pesoMeta ? `, meta ${pesoMeta} kg` : ''}` : '',
+    `son las ${hora(ahora)} (${momento(ahora).toLowerCase()})`,
+  ].filter(Boolean).join('; ');
+}
+
 // Plan del día: lo que queda repartido entre las comidas que faltan (según REPARTO), una opción para cada una.
 export function planObjetivos(m, comido, quemadas, tiempos) {
   const queda = { kcal: m.kcal + quemadas - comido.kcal, p: m.p - comido.p, c: m.c - comido.c, g: m.g - comido.g };

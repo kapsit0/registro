@@ -105,6 +105,16 @@ assert.equal(L.sumar([{ kcal: 650 }, { kcal: '325' }, {}], 'kcal'), 975);
   assert.deepEqual(sug.map((s) => [s.nombre, s.kcal, s.p]), [['Pollo con arroz', 445, 49], ['Huevos', 155, 13]]); // la vacía se descarta
   const cs = L.cuerpoSugerencias({ tiempo: 'Cena', obj: { kcal: 600, p: 40, c: 60, g: 20 }, frecuentes: ['Pan con palta'], evitar: ['Huevos'] });
   assert.ok(/cena.*600 kcal.*Pan con palta.*No repitas: Huevos/s.test(cs.messages[0].content[0].text));
+  // nutricionista: contexto en una línea y respuesta en texto
+  const ctx = L.contexto({ m, comidas: [{ nombre: 'Porotos', kcal: 600, p: 30, c: 80, g: 15 }], quemadas: 200, promedio: 1850, kg: 74.6, pesoMeta: 70,
+    ahora: new Date(2026, 11, 11, 13, 5) });
+  assert.equal(ctx, 'meta 2000 kcal (P 140 g, C 200 g, G 60 g); hoy comí 600 kcal (P 30 g, C 80 g, G 15 g); ejercicio 200 kcal; ' +
+    'me quedan 1600 kcal; comidas de hoy: Porotos 600 kcal; promedio últimos 7 días 1850 kcal; peso 74.6 kg, meta 70 kg; son las 13:05 (almuerzo)');
+  assert.ok(L.contexto({ m: null, comidas: [] }).startsWith('sin meta definida; hoy comí 0 kcal'));
+  const cq = L.cuerpoPregunta({ pregunta: '¿pizza?', contexto: ctx });
+  assert.equal(cq.messages[1].content, `Mis datos: ${ctx}\n\nPregunta: ¿pizza?`);
+  assert.equal(L.leerRespuesta({ choices: [{ message: { content: '  Sí, te alcanza.  ' } }] }), 'Sí, te alcanza.');
+  assert.throws(() => L.leerRespuesta({ choices: [{ message: { content: '' } }] }));
   // plan del día: lo que queda, repartido entre las comidas que faltan
   const po = L.planObjetivos(m, { kcal: 500, p: 30, c: 60, g: 15 }, 0, ['Almuerzo', 'Once', 'Cena']); // queda 1.500; 35:15:25
   assert.deepEqual(po.map((o) => [o.tiempo, o.kcal]), [['Almuerzo', 700], ['Once', 300], ['Cena', 500]]);

@@ -450,6 +450,17 @@ with sync_playwright() as p:
     pg.click("#aviso button"); expect(planes).to_have_count(np_)  # deshacer
     pg.click("#c-sugerir"); pg.click("#editar [data-plan-dia]"); expect(planes).to_have_count(0)
     print("v31: plan del día ok")
+    # v32: nutricionista — pregunta libre con los datos del día (IA real); Intro pregunta, no cierra
+    pg.click("#c-sugerir")
+    pg.fill("#editar [name=pregunta]", "¿Me alcanza para una pizza familiar entera?"); pg.press("#editar [name=pregunta]", "Enter")
+    respuesta = pg.locator("#editar .respuesta")
+    expect(respuesta).to_be_visible()
+    expect(respuesta).not_to_have_text(re.compile(r"^(Pensando…)?$"), timeout=45000)
+    assert len(respuesta.inner_text()) > 20 and not respuesta.inner_text().startswith(("No se pudo", "error")), respuesta.inner_text()
+    print("nutricionista:", respuesta.inner_text())
+    pg.screenshot(path=OUT / "v32-nutricionista.png")
+    pg.click("#editar button[value='']")
+    print("v32: nutricionista ok")
     pg.locator("#c-lista li[data-id]", has_text="ogurt").click()
     pg.fill("#editar [name=t]", (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%dT08:00"))
     pg.click("#editar button[value=guardar]")
