@@ -1,6 +1,6 @@
 import * as L from './logica.js';
 
-const VERSION = '38';
+const VERSION = '39';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -210,7 +210,10 @@ function renderComida() {
     const plan = suyas.length ? [] : planes.filter((p) => p.tiempo === t);
     if (!suyas.length && !plan.length) return '';
     const sub = suyas.length ? L.miles(L.sumar(suyas.filter((i) => i.estado === 'ok'), 'kcal')) : '';
-    return `<li class="grupo"><span>${t}</span><span>${sub}</span></li>` + suyas.map(fila).join('') + plan.map(filaPlan).join('');
+    // ☆ guarda la comida entera (2 o más cosas) para repetirla con un toque
+    const guardar = suyas.filter((i) => i.estado === 'ok').length > 1
+      ? `<button type="button" class="guardar-comida" data-guardar-t="${t}" aria-label="Guardar ${t.toLowerCase()} entero">☆</button>` : '';
+    return `<li class="grupo"><span>${t}</span><span>${guardar}${sub}</span></li>` + suyas.map(fila).join('') + plan.map(filaPlan).join('');
   }).join('');
   poner($('#c-lista'), html || '<li class="vacio">Nada anotado</li>');
 }
@@ -258,8 +261,12 @@ function pintarRecientes() {
     const cuando = L.etiquetaDia(d, new Date()) === 'Ayer' ? 'de ayer' : 'del ' + L.diaCorto(d);
     chip = `<button type="button" data-copiar="1"><span>${tv} ${cuando}</span><small>${L.miles(L.sumar(copiable, 'kcal'))}</small></button>`;
   }
+  // comidas guardadas de esta comida del día, primero (al buscar, las que coinciden)
+  const q = L.normal(buscar);
+  const guardadas = items.filter((i) => i.tipo === 'combo' && (q ? L.normal(i.nombre).includes(q) : i.tiempo === tv))
+    .map((i) => `<button type="button" class="fav" data-combo="${i.id}"><span>${esc(i.nombre)}</span><small>${L.miles(i.kcal)}</small></button>`).join('');
   const favs = cfg.favoritos || [];
-  if (poner(el, chip + L.recientes(items, new Date(), 8, 'comida', buscar, tv, favs)
+  if (poner(el, guardadas + chip + L.recientes(items, new Date(), 8, 'comida', buscar, tv, favs)
     .map((i) => `<button type="button" data-rep="${i.id}"${favs.includes(L.normal(i.nombre)) ? ' class="fav"' : ''}><span>${esc(i.nombre)}</span><small>${L.miles(i.kcal)}</small></button>`).join(''))) el.scrollLeft = 0;
 }
 $('#c-texto').addEventListener('input', pintarRecientes);
@@ -629,6 +636,9 @@ document.addEventListener('click', (e) => {
   else if (b.dataset.ejercicio) abrirEjercicio();
   else if (b.dataset.borrarPeso) borrarPeso(b.dataset.borrarPeso);
   else if (b.dataset.plan) anotarPlan(b.dataset.plan);
+  else if (b.dataset.guardarT) guardarComida(b.dataset.guardarT);
+  else if (b.dataset.combo) anotarCombo(b.dataset.combo);
+  else if (b.dataset.quitarCombo) quitarCombo(b.dataset.quitarCombo);
   else if (b.dataset.ir) { diaOff = Number(b.dataset.ir); render(); }
   else if (b.dataset.hoy) { if (b.dataset.hoy === 'c') diaOff = 0; else semOff = 0; render(); }
   else if (b.dataset.id) abrirEditar(b.dataset.id);
@@ -702,6 +712,46 @@ async function repetir(id) {
   render();
   const otroDia = diaOff ? ' · ' + L.etiquetaDia(new Date(it.t), new Date()).toLowerCase() : ''; // que no se anote en otro día sin notarlo
   aviso(`${it.nombre} · ${L.miles(it.kcal)} kcal${otroDia}`, 4000, ['Deshacer', async () => { await borrar(it); render(); }]);
+}
+
+// ---------- comidas guardadas («Mis comidas»): una comida entera que se repite con un toque ----------
+async function guardarComida(tiempo) {
+  const k = L.diaClave(diaVisto());
+  const partes = items.filter((i) => i.tipo === 'comida' && i.estado === 'ok' && L.diaClave(new Date(i.t)) === k && L.tiempoDe(i) === tiempo)
+    .sort((a, b) => (a.t < b.t ? -1 : 1));
+  const nombre = partes.map((p) => p.nombre).join(' + ').slice(0, 60);
+  if (items.some((i) => i.tipo === 'combo' && i.nombre === nombre)) { aviso('Ya estaba guardada'); return; }
+  const combo = { id: crypto.randomUUID(), tipo: 'combo', t: new Date().toISOString(), tiempo, nombre, kcal: L.sumar(partes, 'kcal'),
+    partes: partes.map((p) => ({ nombre: p.nombre, alimentos: structuredClone(L.alimentosDe(p)), porcion: p.porcion || 1 })) };
+  await guardar(combo);
+  render();
+  aviso(`Guardada: ${tiempo.toLowerCase()} con ${partes.length} cosas`, 4000, ['Deshacer', async () => { await borrar(combo); render(); }]);
+}
+async function anotarCombo(id) {
+  const c = items.find((i) => i.id === id);
+  if (!c) return;
+  const t = nuevaHora();
+  const tiempo = tiempoElegido || c.tiempo; // donde se está anotando; sin elegir, donde se guardó
+  const nuevos = c.partes.map((p) => copiaDe(p, t, tiempo));
+  $('#c-texto').value = '';
+  for (const it of nuevos) await guardar(it);
+  render();
+  aviso(`${c.nombre.slice(0, 40)} · ${L.miles(L.sumar(nuevos, 'kcal'))} kcal`, 4000,
+    ['Deshacer', async () => { for (const it of nuevos) await borrar(it); render(); }]);
+}
+async function quitarCombo(id) {
+  const c = items.find((i) => i.id === id);
+  if (!c) return;
+  await borrar(c);
+  pintarCombos();
+  render();
+}
+// lista para quitarlas, en Ajustes
+function pintarCombos() {
+  const combos = items.filter((i) => i.tipo === 'combo');
+  $('#combos').innerHTML = combos.length ? '<div class="titulo">Comidas guardadas</div>' + combos.map((c) =>
+    `<div class="combo"><span>${esc(c.nombre)} <small>${c.tiempo} · ${L.miles(c.kcal)} kcal</small></span>` +
+    `<button type="button" class="enlace" data-quitar-combo="${c.id}">Quitar</button></div>`).join('') : '';
 }
 
 // Toda una comida de otro día (chip «Desayuno de ayer»): cada cosa a su misma hora, en el día que se mira.
@@ -1257,6 +1307,7 @@ $('#abrir-ajustes').addEventListener('click', () => {
   f.presupuesto.value = L.miles(cfg.presupuesto);
   f.meta.value = cfg.meta ? L.miles(cfg.meta) : '';
   pintarMeta();
+  pintarCombos();
   f.categorias.value = cfg.categorias.join(', ');
   f.clave.value = cfg.clave;
   pintarGuardado();
@@ -1342,7 +1393,7 @@ $('#restaurar').addEventListener('change', async (e) => {
   const ids = new Set(items.map((i) => i.id));
   let n = 0;
   for (const it of lista) {
-    if (!it || typeof it.id !== 'string' || !['comida', 'gasto', 'peso', 'agua', 'ejercicio', 'plan'].includes(it.tipo) || isNaN(new Date(it.t))) continue;
+    if (!it || typeof it.id !== 'string' || !['comida', 'gasto', 'peso', 'agua', 'ejercicio', 'plan', 'combo'].includes(it.tipo) || isNaN(new Date(it.t))) continue;
     if (ids.has(it.id)) continue; // lo que ya está en el teléfono manda
     if (it.tipo === 'comida' && it.estado !== 'ok') it.estado = 'error'; // sin foto no se puede estimar sola
     await guardar(it);

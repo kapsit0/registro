@@ -151,7 +151,14 @@ input:focus, select:focus { border-color: var(--acento); }
 .lista .error small { color: var(--peligro); }
 .lista li.grupo { justify-content: space-between; padding: 16px 2px 4px; font-size: 13px; font-weight: 600; color: var(--suave); text-transform: uppercase; letter-spacing: .4px; }
 .lista li.grupo:first-child { padding-top: 4px; }
-.lista li[data-id] { cursor: pointer; } /* Safari en iPhone: sin esto el toque puede no llegar al escuchador del documento */
+.lista li[data-id] { cursor: pointer; }
+.guardar-comida { border: 0; background: none; color: var(--acento); font-size: 16px; padding: 0 8px; margin: -6px 2px -6px 0; min-height: 28px; }
+#combos { display: grid; gap: 8px; }
+#combos:empty { display: none; }
+.combo { display: flex; align-items: center; gap: 8px; font-size: 15px; color: var(--tinta); }
+.combo span { flex: 1; min-width: 0; }
+.combo small { display: block; color: var(--suave); font-size: 13px; }
+.combo .enlace { margin: 0; } /* Safari en iPhone: sin esto el toque puede no llegar al escuchador del documento */
 .lista li.plan { border-bottom-style: dashed; cursor: pointer; }
 .lista li.plan .hora { color: var(--acento); font-weight: 600; }
 .lista li.plan .txt b, .lista li.plan .num { color: var(--suave); }
@@ -333,6 +340,7 @@ dialog .gramos input { width: 62px; height: 38px; padding: 0 8px; border-radius:
     <label>Dieta<select name="dieta"></select></label>
     <label>Meta diaria (kcal)<input name="meta" inputmode="numeric" placeholder="automática"></label>
     <div class="pie" id="meta-calc"></div>
+    <div id="combos"></div>
     <div class="titulo">Gastos y datos</div>
     <label>Categorías<input name="categorias" autocapitalize="words"></label>
     <label>Clave OpenRouter<input name="clave" type="password" autocomplete="off" spellcheck="false"></label>
