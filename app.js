@@ -1,6 +1,6 @@
 import * as L from './logica.js';
 
-const VERSION = '48';
+const VERSION = '49';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -141,9 +141,9 @@ function renderComida() {
   poner($('#c-semana'), dias.map(({ letra, dia }) => {
     const off = diaOff + Math.round((dia - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
     const kc = kcalDia.get(L.diaClave(dia)) || 0;
-    const clases = [kc ? 'con' : '', off === diaOff ? 'sel' : ''].join(' ');
+    const clases = [kc ? 'con' : '', off === diaOff ? 'sel' : '', off === 0 ? 'hoy' : ''].join(' ');
     return `<button type="button" class="${clases}" data-ir="${off}" ${off > 0 ? 'disabled' : ''} aria-label="${L.etiquetaDia(dia, new Date())}${kc ? ' · ' + L.miles(kc) + ' kcal' : ''}">` +
-      `${letra}<i style="height:${kc ? 7 + Math.round(15 * Math.min(1, kc / ref)) : 7}px"></i></button>`;
+      `${letra}<b>${dia.getDate()}</b><i style="height:${kc ? 7 + Math.round(15 * Math.min(1, kc / ref)) : 7}px"></i></button>`;
   }).join(''));
   const kcal = L.sumar(ok, 'kcal');
   const ej = items.filter((i) => i.tipo === 'ejercicio' && L.diaClave(new Date(i.t)) === k).sort((a, b) => (a.t < b.t ? -1 : 1));
@@ -1353,8 +1353,8 @@ function pintarMeta() {
   const auto = L.metas(perfilDe(f), numero(f.peso.value));
   const m = L.metas(perfilDe(f), numero(f.peso.value), L.leerMonto(f.meta.value));
   f.meta.placeholder = auto ? `automática: ${L.miles(auto.kcal)}` : 'automática';
-  $('#meta-calc').textContent = m
-    ? `${L.miles(m.kcal)} kcal · P ${m.p} · C ${m.c} · G ${m.g} g` + (m.tdee ? ` · gastas ~${L.miles(m.tdee)}` : '')
+  $('#meta-calc').innerHTML = m // solo números calculados: sin texto de la persona
+    ? `${L.miles(m.kcal)} kcal · P ${m.p} · C ${m.c} · G ${m.g} g` + (m.tdee ? `<small>gastas ~${L.miles(m.tdee)} kcal/día</small>` : '')
     : 'Completa sexo, edad, altura y peso';
 }
 $('#ajustes form').addEventListener('input', pintarMeta);

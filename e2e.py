@@ -330,7 +330,7 @@ with sync_playwright() as p:
     pg.click("#abrir-ajustes")
     pg.select_option("#ajustes [name=sexo]", "h"); pg.fill("#ajustes [name=edad]", "25"); pg.fill("#ajustes [name=altura]", "175")
     pg.fill("#ajustes [name=peso]", "75"); pg.select_option("#ajustes [name=actividad]", "1.375"); pg.fill("#ajustes [name=meta]", ""); pg.fill("#ajustes [name=pesoMeta]", "70")
-    expect(pg.locator("#meta-calc")).to_have_text("2.370 kcal · P 135 · C 298 · G 71 g · gastas ~2.370")
+    expect(pg.locator("#meta-calc")).to_have_text(re.compile(r"^2.370 kcal · P 135 · C 298 · G 71 g\s*gastas ~2.370 kcal/día$"))
     pg.select_option("#ajustes [name=ritmo]", "-0.5")
     expect(pg.locator("#meta-calc")).to_contain_text("1.820 kcal")
     pg.screenshot(path=OUT / "v26-objetivo.png")
